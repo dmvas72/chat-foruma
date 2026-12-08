@@ -1,0 +1,23 @@
+Options -Indexes
+
+<FilesMatch "^\.env">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Deny direct access to app/ and sql/
+  RewriteRule ^(app|sql|storage)/ - [F,L]
+
+  # API router
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^api(?:/(.*))?$ api/index.php?__path=$1 [QSA,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|php)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </FilesMatch>
+</IfModule>

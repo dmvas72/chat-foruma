@@ -1,0 +1,167 @@
+# Конвейер как на слайде «CI/CD»:
+# Изменение → Проверка → Сборка → Тестовый стенд → Рабочий сайт
+
+name: Конвейер выкладки
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Куда выкладывать'
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: "1 · Проверка"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql, openssl, mbstring
+          coverage: none
+
+      - name: Синтаксис PHP
+        run: |
+          set -e
+          find . -name '*.php' -not -path './.git/*' | while read -r f; do
+            php -l "$f"
+          done
+
+      - name: Нет .env в репозитории
+        run: |
+          if [ -f .env ]; then
+            echo "::error::Файл .env не должен быть в git"
+            exit 1
+          fi
+          test -f .env.example
+          test -f version.php
+          test -f index.php
+
+  build:
+    name: "2 · Сборка"
+    needs: check
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Версия артефакта
+        id: ver
+        run: |
+          V=$(php -r 'echo require "version.php";')
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "version.php = $V"
+
+      - name: Упаковать сайт
+        run: |
+          mkdir -p dist
+          rsync -a \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='.env' \
+            --exclude='storage/cache/*' \
+            --exclude='storage/*.lock' \
+            --exclude='dist' \
+            ./ dist/forum-chat/
+          mkdir -p dist/forum-chat/storage/cache
+          touch dist/forum-chat/storage/cache/.gitkeep
+          echo "${{ steps.ver.outputs.version }}" > dist/forum-chat/BUILD_VERSION.txt
+          tar -C dist -czf "forum-chat-${{ steps.ver.outputs.version }}.tgz" forum-chat
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forum-chat
+          path: forum-chat-${{ steps.ver.outputs.version }}.tgz
+          retention-days: 14
+
+  staging:
+    name: "3 · Тестовый стенд"
+    needs: build
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging')
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: forum-chat
+          path: artifacts
+
+      - name: Распаковать
+        run: |
+          TGZ=$(find artifacts -name '*.tgz' | head -1)
+          tar -xzf "$TGZ"
+          echo "Пакет: $(cat forum-chat/BUILD_VERSION.txt)"
+
+      - name: Выкладка на тестовый (FTP)
+        continue-on-error: true
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./forum-chat/
+          server-dir: ${{ secrets.FTP_STAGING_DIR }}
+          exclude: |
+            **/.env
+            **/storage/cache/**
+            **/storage/*.lock
+            **/.git*
+            **/BUILD_VERSION.txt
+
+      - name: Подсказка по секретам
+        run: |
+          echo "Для автовыкладки задайте Secrets репозитория:"
+          echo "  FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, FTP_STAGING_DIR"
+          echo "и Variable STAGING_URL (ссылка на тестовый сайт)."
+
+  production:
+    name: "4 · Рабочий сайт"
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'production'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: forum-chat
+          path: artifacts
+
+      - name: Распаковать
+        run: |
+          TGZ=$(find artifacts -name '*.tgz' | head -1)
+          tar -xzf "$TGZ"
+
+      - name: Выкладка на рабочий (FTP)
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./forum-chat/
+          server-dir: ${{ secrets.FTP_PRODUCTION_DIR }}
+          exclude: |
+            **/.env
+            **/storage/cache/**
+            **/storage/*.lock
+            **/.git*
+            **/BUILD_VERSION.txt
