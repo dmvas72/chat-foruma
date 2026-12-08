@@ -3,24 +3,65 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1220">
-  <title>Чат форума</title>
-  <link rel="stylesheet" href="assets/style.css?v=1">
+  <meta name="theme-color" content="#0e1621">
+  <title>Чат форума · прототип</title>
+  <link rel="stylesheet" href="assets/style.css?v=proto2">
 </head>
 <body>
   <div class="app">
-    <header class="top">
+    <!-- Экран входа (только в браузере, без сервера) -->
+    <section id="view-welcome" class="view welcome">
+      <div class="badge-proto">прототип · HTML / CSS / JS</div>
       <h1>Чат форума</h1>
-      <p>III Молодёжный форум · Тюмень</p>
-    </header>
+      <p class="lead">III Молодёжный форум · Тюмень</p>
+      <label class="field">Как вас называть
+        <input id="nick" maxlength="24" placeholder="Никнейм" autocomplete="nickname">
+      </label>
+      <button type="button" class="btn" id="btn-enter">Открыть чат</button>
+      <p class="hint">Сообщения живут только в этой вкладке. Другие телефоны их не увидят.</p>
+    </section>
 
-    <div id="thread" class="thread" aria-live="polite"></div>
+    <!-- Список чатов -->
+    <section id="view-list" class="view list" hidden>
+      <header class="topbar">
+        <div>
+          <div class="topbar-title">Чаты</div>
+          <div class="topbar-sub" id="me-label"></div>
+        </div>
+        <span class="pill">прототип</span>
+      </header>
+      <button type="button" class="chat-row" id="open-group">
+        <div class="avatar">Ч</div>
+        <div class="chat-row-body">
+          <div class="chat-row-top">
+            <strong>Чат форума</strong>
+            <span class="time">сейчас</span>
+          </div>
+          <div class="preview" id="list-preview">Нажмите, чтобы открыть</div>
+        </div>
+      </button>
+      <p class="list-note">Личные сообщения и общая база появятся в рабочей версии.</p>
+    </section>
 
-    <form id="chat" class="composer" autocomplete="off">
-      <input id="input" name="text" type="text" maxlength="500" placeholder="Написать в чат" required>
-      <button type="submit">Отправить</button>
-    </form>
+    <!-- Экран чата -->
+    <section id="view-chat" class="view chat" hidden>
+      <header class="topbar chat-top">
+        <button type="button" class="icon-btn" id="btn-back" aria-label="Назад">←</button>
+        <div class="peer">
+          <div class="avatar sm">Ч</div>
+          <div>
+            <div class="topbar-title">Чат форума</div>
+            <div class="topbar-sub">прототип · только у вас</div>
+          </div>
+        </div>
+      </header>
+      <div id="thread" class="thread" aria-live="polite"></div>
+      <form id="composer" class="composer" autocomplete="off">
+        <input id="input" type="text" maxlength="500" placeholder="Сообщение" required>
+        <button type="submit" class="send" aria-label="Отправить">➤</button>
+      </form>
+    </section>
   </div>
-  <script src="assets/app.js?v=1"></script>
+  <script src="assets/app.js?v=proto2"></script>
 </body>
 </html>
