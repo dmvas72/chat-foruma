@@ -308,40 +308,32 @@
     return null;
   }
 
-  els.authForm.addEventListener('submit', function (e) {
-    e.preventDefault();
+  /** В прототипе любой ник+PIN пускают: сервера нет, сообщения никуда не уходят. */
+  function enterAsGuest(toastText) {
     setAuthError('');
     var err = validateAuth();
     if (err) { setAuthError(err); return; }
-    state.user = {
-      nickname: els.authNick.value.trim(),
-      avatar_color: state.selectedColor,
-      pin: els.authPin.value.trim()
-    };
-    localStorage.setItem(PIN_KEY, state.user.pin);
-    enterApp();
-    toast('Вход сохранён только в этой вкладке — сервера ещё нет.');
-  });
-
-  els.authLogin.addEventListener('click', function () {
-    setAuthError('');
-    var err = validateAuth();
-    if (err) { setAuthError(err); return; }
-    var savedNick = localStorage.getItem(NICK_KEY) || '';
-    var savedPin = localStorage.getItem(PIN_KEY) || '';
     var nick = els.authNick.value.trim();
     var pin = els.authPin.value.trim();
-    if (savedNick && savedPin && (nick !== savedNick || pin !== savedPin)) {
-      setAuthError('В прототипе вход только с этого телефона. Чужой PIN здесь не проверить.');
-      return;
-    }
     state.user = {
       nickname: nick,
       avatar_color: state.selectedColor,
       pin: pin
     };
+    localStorage.setItem(NICK_KEY, nick);
+    localStorage.setItem(COLOR_KEY, state.selectedColor);
     localStorage.setItem(PIN_KEY, pin);
     enterApp();
+    if (toastText) toast(toastText);
+  }
+
+  els.authForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    enterAsGuest('Прототип: сообщения остаются только на этом телефоне.');
+  });
+
+  els.authLogin.addEventListener('click', function () {
+    enterAsGuest('Прототип: можно зайти с любым ником и PIN.');
   });
 
   els.btnLogout.addEventListener('click', function () {
