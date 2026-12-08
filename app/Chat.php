@@ -448,6 +448,31 @@ final class Chat
         return array_map([Auth::class, 'publicUser'], $st->fetchAll());
     }
 
+    /** Максимальный id сообщения в чате (0 если пусто). Нужен клиенту, чтобы увидеть очистку. */
+    public static function headId(int $chatId): int
+    {
+        $st = Db::pdo()->prepare('SELECT COALESCE(MAX(id), 0) FROM messages WHERE chat_id = ?');
+        $st->execute([$chatId]);
+        return (int)$st->fetchColumn();
+    }
+
+    /** Очистка только общего чата форума; разрешено нику dmvas. */
+    public static function clearGroup(int $userId): array
+    {
+        $user = Auth::findUser($userId);
+        if (!$user || strcasecmp((string)$user['nickname'], 'dmvas') !== 0) {
+            Response::error('Очистка чата доступна только dmvas', 403);
+        }
+
+        $chatId = self::ensureGroupChat();
+        self::assertMember($chatId, $userId);
+        $pdo = Db::pdo();
+        $pdo->prepare('DELETE FROM messages WHERE chat_id = ?')->execute([$chatId]);
+        $pdo->prepare('UPDATE chat_members SET last_read_id = 0 WHERE chat_id = ?')->execute([$chatId]);
+
+        return ['chat_id' => $chatId, 'cleared' => true];
+    }
+
     private static function postCooldown(int $userId): void
     {
         $dir = dirname(__DIR__) . '/storage/cache';

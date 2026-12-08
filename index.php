@@ -69,6 +69,9 @@ $v = require __DIR__ . '/version.php';
             <div class="topbar-sub" id="chat-sub">в сети</div>
           </div>
         </div>
+        <button type="button" class="icon-btn" id="btn-clear-chat" title="Очистить чат форума" aria-label="Очистить чат форума" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/><path d="M7 7l1 13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1l1-13"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+        </button>
         <button type="button" class="icon-btn" id="btn-wallpaper" title="Фон чата" aria-label="Фон чата" aria-expanded="false" aria-controls="wallpaper-panel">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg>
         </button>

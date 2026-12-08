@@ -63,7 +63,23 @@ try {
         $before = isset($_GET['before_id']) ? (int)$_GET['before_id'] : null;
         $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 50;
         $msgs = Chat::messages($chatId, (int)$u['id'], $after, $before, $limit);
-        Response::json(['ok' => true, 'messages' => $msgs]);
+        Response::json([
+            'ok' => true,
+            'messages' => $msgs,
+            'head_id' => Chat::headId($chatId),
+        ]);
+    }
+
+    // POST /api/chats/{id}/clear — только общий чат, только nick dmvas
+    if ($method === 'POST' && ($parts[0] ?? '') === 'chats' && isset($parts[1]) && ($parts[2] ?? '') === 'clear') {
+        $u = Auth::requireUser();
+        $chatId = (int)$parts[1];
+        $groupId = Chat::ensureGroupChat();
+        if ($chatId !== $groupId) {
+            Response::error('Можно очистить только общий чат форума', 400);
+        }
+        $res = Chat::clearGroup((int)$u['id']);
+        Response::json(['ok' => true] + $res);
     }
 
     // POST /api/chats/{id}/messages

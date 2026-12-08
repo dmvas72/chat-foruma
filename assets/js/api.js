@@ -47,6 +47,9 @@
     send: function (chatId, payload) {
       return request('POST', 'chats/' + chatId + '/messages', payload);
     },
+    clearChat: function (chatId) {
+      return request('POST', 'chats/' + chatId + '/clear', {});
+    },
     users: function (q) {
       return request('GET', 'users?q=' + encodeURIComponent(q || ''));
     }

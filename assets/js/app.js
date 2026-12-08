@@ -17,6 +17,7 @@
   var state = {
     user: null,
     chats: [],
+    chatsSig: '',
     chat: null,
     messages: [],
     pollTimer: 0,
@@ -44,6 +45,7 @@
     btnSearch: document.getElementById('btn-search'),
     btnLogout: document.getElementById('btn-logout'),
     btnBack: document.getElementById('btn-back'),
+    btnClearChat: document.getElementById('btn-clear-chat'),
     btnWallpaper: document.getElementById('btn-wallpaper'),
     wallpaperPanel: document.getElementById('wallpaper-panel'),
     wallpaperSwatches: document.getElementById('wallpaper-swatches'),
@@ -55,6 +57,21 @@
     composerInput: document.getElementById('composer-input'),
     btnDm: document.getElementById('btn-dm-from-chat')
   };
+
+  function isDmvas() {
+    return !!(state.user && String(state.user.nickname || '').toLowerCase() === 'dmvas');
+  }
+
+  function msgKey(m) {
+    return m.id ? ('id:' + m.id) : ('c:' + (m.client_msg_id || ''));
+  }
+
+  function chatsSignature(list) {
+    return (list || []).map(function (c) {
+      var p = c.preview || {};
+      return [c.id, c.unread || 0, p.id || '', p.text || '', p.created_at || ''].join('|');
+    }).join(';;');
+  }
 
   function show(view) {
     els.auth.hidden = view !== 'auth';
@@ -199,7 +216,11 @@
 
   async function refreshChats() {
     var res = await API.chats();
-    state.chats = res.chats || [];
+    var next = res.chats || [];
+    var sig = chatsSignature(next);
+    if (sig === state.chatsSig) return;
+    state.chats = next;
+    state.chatsSig = sig;
     renderChatList();
   }
 
@@ -207,11 +228,12 @@
     els.chatList.innerHTML = '';
     state.chats.forEach(function (c) {
       var row = document.createElement('div');
-      row.className = 'chat-row' + (c.unread ? ' unread' : '');
+      row.className = 'chat-row';
       var color = c.type === 'group' ? '#5b45ff' : (c.peer && c.peer.avatar_color) || '#8B6BFF';
       var nick = c.type === 'group' ? 'Ч' : (c.peer && c.peer.nickname) || '?';
       var preview = c.preview ? ((c.preview.nickname ? c.preview.nickname + ': ' : '') + c.preview.text) : 'Нет сообщений';
       var time = c.preview ? fmtTime(c.preview.created_at) : '';
+      if (c.unread) row.classList.add('unread');
       row.innerHTML =
         avatarHtml(color, nick) +
         '<div class="chat-row-body">' +
@@ -271,15 +293,63 @@
     els.chatAvatar.style.background = color;
     els.chatAvatar.textContent = initial(nick);
     els.btnDm.hidden = chat.type !== 'group';
+    els.btnClearChat.hidden = !(chat.type === 'group' && isDmvas());
     els.messages.innerHTML = '';
     var res = await API.messages(chat.id, { limit: 50 });
     state.messages = res.messages || [];
-    renderMessages(true);
+    renderMessages(true, false);
     startChatPoll();
     els.composerInput.focus();
   }
 
-  function renderMessages(scrollBottom) {
+  function findBubbleEl(m) {
+    var key = msgKey(m);
+    var nodes = els.messages.querySelectorAll('.bubble');
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].dataset.key === key) return nodes[i];
+      if (m.client_msg_id && nodes[i].dataset.client === m.client_msg_id) return nodes[i];
+      if (m.id && nodes[i].dataset.id === String(m.id)) return nodes[i];
+    }
+    return null;
+  }
+
+  function buildBubble(m, prevUser, animate) {
+    var b = document.createElement('div');
+    b.className = 'bubble ' + (m.mine ? 'mine' : 'theirs') + (m.pending ? ' pending' : '') + (m.failed ? ' failed' : '');
+    if (animate) b.classList.add('enter');
+    b.dataset.key = msgKey(m);
+    if (m.id) b.dataset.id = String(m.id);
+    if (m.client_msg_id) b.dataset.client = m.client_msg_id;
+    var showWho = !m.mine && state.chat && state.chat.type === 'group' && prevUser !== m.user_id;
+    b.innerHTML =
+      (showWho ? '<div class="who"></div>' : '') +
+      '<div class="text"></div>' +
+      '<div class="meta"><span class="t"></span></div>';
+    if (showWho) {
+      b.querySelector('.who').textContent = m.nickname;
+      b.querySelector('.who').style.color = m.avatar_color || '#2AABEE';
+      b.querySelector('.who').style.cursor = 'pointer';
+      b.querySelector('.who').addEventListener('click', function () {
+        openDmWith({ id: m.user_id, nickname: m.nickname, avatar_color: m.avatar_color });
+      });
+    }
+    b.querySelector('.text').textContent = m.text;
+    b.querySelector('.t').textContent = fmtTime(m.created_at) + (m.pending ? ' …' : '') + (m.failed ? ' !' : '');
+    return b;
+  }
+
+  function patchBubble(el, m) {
+    el.className = 'bubble ' + (m.mine ? 'mine' : 'theirs') + (m.pending ? ' pending' : '') + (m.failed ? ' failed' : '');
+    el.dataset.key = msgKey(m);
+    if (m.id) el.dataset.id = String(m.id);
+    if (m.client_msg_id) el.dataset.client = m.client_msg_id;
+    var text = el.querySelector('.text');
+    var t = el.querySelector('.t');
+    if (text) text.textContent = m.text;
+    if (t) t.textContent = fmtTime(m.created_at) + (m.pending ? ' …' : '') + (m.failed ? ' !' : '');
+  }
+
+  function renderMessages(scrollBottom, animate) {
     var box = els.messages;
     var nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     box.innerHTML = '';
@@ -294,31 +364,60 @@
         sep.textContent = day;
         box.appendChild(sep);
       }
-      var b = document.createElement('div');
-      b.className = 'bubble ' + (m.mine ? 'mine' : 'theirs') + (m.pending ? ' pending' : '') + (m.failed ? ' failed' : '');
-      b.dataset.id = m.id || m.client_msg_id || '';
-      var showWho = !m.mine && state.chat && state.chat.type === 'group' && prevUser !== m.user_id;
-      b.innerHTML =
-        (showWho ? '<div class="who"></div>' : '') +
-        '<div class="text"></div>' +
-        '<div class="meta"><span class="t"></span></div>';
-      if (showWho) {
-        b.querySelector('.who').textContent = m.nickname;
-        b.querySelector('.who').style.color = m.avatar_color || '#2AABEE';
-        b.querySelector('.who').style.cursor = 'pointer';
-        b.querySelector('.who').addEventListener('click', function () {
-          openDmWith({ id: m.user_id, nickname: m.nickname, avatar_color: m.avatar_color });
-        });
-      }
-      b.querySelector('.text').textContent = m.text;
-      b.querySelector('.t').textContent = fmtTime(m.created_at) + (m.pending ? ' …' : '') + (m.failed ? ' !' : '');
+      box.appendChild(buildBubble(m, prevUser, !!animate));
       if (!m.mine) state.lastPeerUserId = m.user_id;
       prevUser = m.user_id;
-      box.appendChild(b);
     });
     if (scrollBottom || nearBottom) {
       box.scrollTop = box.scrollHeight;
     }
+  }
+
+  function appendIncoming(list, animate) {
+    if (!list || !list.length) return;
+    var box = els.messages;
+    var nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    var lastDay = '';
+    var prevUser = null;
+    var nodes = box.querySelectorAll('.bubble');
+    if (nodes.length) {
+      var lastBubble = nodes[nodes.length - 1];
+      var lastMsg = null;
+      for (var i = state.messages.length - 1; i >= 0; i--) {
+        if (msgKey(state.messages[i]) === lastBubble.dataset.key ||
+            (lastBubble.dataset.id && String(state.messages[i].id) === lastBubble.dataset.id)) {
+          lastMsg = state.messages[i];
+          break;
+        }
+      }
+      if (lastMsg) {
+        lastDay = dayKey(lastMsg.created_at);
+        prevUser = lastMsg.user_id;
+      }
+    } else {
+      var seps = box.querySelectorAll('.day-sep');
+      if (seps.length) lastDay = seps[seps.length - 1].textContent || '';
+    }
+
+    list.forEach(function (m) {
+      var existing = findBubbleEl(m);
+      if (existing) {
+        patchBubble(existing, m);
+        return;
+      }
+      var day = dayKey(m.created_at);
+      if (day && day !== lastDay) {
+        lastDay = day;
+        var sep = document.createElement('div');
+        sep.className = 'day-sep';
+        sep.textContent = day;
+        box.appendChild(sep);
+      }
+      box.appendChild(buildBubble(m, prevUser, animate !== false));
+      if (!m.mine) state.lastPeerUserId = m.user_id;
+      prevUser = m.user_id;
+    });
+    if (nearBottom) box.scrollTop = box.scrollHeight;
   }
 
   async function pullNew() {
@@ -328,18 +427,33 @@
       if (state.messages[i].id) { last = state.messages[i].id; break; }
     }
     var res = await API.messages(state.chat.id, { after_id: last, limit: 100 });
+    var headId = typeof res.head_id === 'number' ? res.head_id : last;
+    if (headId < last || (headId === 0 && state.messages.length)) {
+      var full = await API.messages(state.chat.id, { limit: 50 });
+      state.messages = full.messages || [];
+      renderMessages(true, false);
+      return;
+    }
     var incoming = res.messages || [];
     if (!incoming.length) return;
     var hadForeign = false;
+    var toAppend = [];
     incoming.forEach(function (m) {
       if (!m.mine) hadForeign = true;
       var idx = state.messages.findIndex(function (x) {
         return (m.client_msg_id && x.client_msg_id === m.client_msg_id) || (x.id && x.id === m.id);
       });
-      if (idx >= 0) state.messages[idx] = m;
-      else state.messages.push(m);
+      if (idx >= 0) {
+        state.messages[idx] = m;
+        var el = findBubbleEl(m);
+        if (el) patchBubble(el, m);
+        else toAppend.push(m);
+      } else {
+        state.messages.push(m);
+        toAppend.push(m);
+      }
     });
-    renderMessages(false);
+    appendIncoming(toAppend, true);
     if (hadForeign) beep();
   }
 
@@ -362,16 +476,23 @@
       pending: true
     };
     state.messages.push(optimistic);
-    renderMessages(true);
+    appendIncoming([optimistic], true);
+    els.messages.scrollTop = els.messages.scrollHeight;
     try {
       var res = await API.send(state.chat.id, { text: text, client_msg_id: clientId });
       var idx = state.messages.findIndex(function (m) { return m.client_msg_id === clientId; });
       if (idx >= 0) state.messages[idx] = res.message;
-      renderMessages(true);
+      var el = findBubbleEl(res.message) || findBubbleEl(optimistic);
+      if (el) patchBubble(el, res.message);
+      else appendIncoming([res.message], false);
     } catch (e) {
       var j = state.messages.findIndex(function (m) { return m.client_msg_id === clientId; });
-      if (j >= 0) { state.messages[j].pending = false; state.messages[j].failed = true; }
-      renderMessages(true);
+      if (j >= 0) {
+        state.messages[j].pending = false;
+        state.messages[j].failed = true;
+        var failedEl = findBubbleEl(state.messages[j]);
+        if (failedEl) patchBubble(failedEl, state.messages[j]);
+      }
     }
   }
 
@@ -433,6 +554,19 @@
     var open = els.wallpaperPanel.hidden;
     els.wallpaperPanel.hidden = !open;
     els.btnWallpaper.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  els.btnClearChat.addEventListener('click', async function () {
+    if (!state.chat || state.chat.type !== 'group' || !isDmvas()) return;
+    if (!window.confirm('Очистить общий чат форума для всех?')) return;
+    try {
+      await API.clearChat(state.chat.id);
+      state.messages = [];
+      els.messages.innerHTML = '';
+      state.chatsSig = '';
+    } catch (e) {
+      window.alert(e.message || 'Не удалось очистить чат');
+    }
   });
 
   els.btnSearch.addEventListener('click', function () {

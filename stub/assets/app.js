@@ -50,6 +50,7 @@
     btnSearch: document.getElementById('btn-search'),
     btnLogout: document.getElementById('btn-logout'),
     btnBack: document.getElementById('btn-back'),
+    btnClearChat: document.getElementById('btn-clear-chat'),
     btnWallpaper: document.getElementById('btn-wallpaper'),
     wallpaperPanel: document.getElementById('wallpaper-panel'),
     wallpaperSwatches: document.getElementById('wallpaper-swatches'),
@@ -61,6 +62,10 @@
     composerInput: document.getElementById('composer-input'),
     btnDm: document.getElementById('btn-dm-from-chat')
   };
+
+  function isDmvas() {
+    return !!(state.user && String(state.user.nickname || '').toLowerCase() === 'dmvas');
+  }
 
   function show(view) {
     els.auth.hidden = view !== 'auth';
@@ -242,15 +247,16 @@
     els.chatAvatar.style.background = chat.color;
     els.chatAvatar.textContent = initial(chat.nick);
     els.btnDm.hidden = chat.type !== 'group';
+    els.btnClearChat.hidden = !(chat.type === 'group' && isDmvas());
     state.messages = (chat.type === 'group' ? seedGroup() : seedDm(chat.peer || FAKE_USERS[1])).map(function (m) {
       return Object.assign({ created_at: timeNow() }, m);
     });
     sentCount = 0;
-    renderMessages();
+    renderMessages(false);
     els.composerInput.focus();
   }
 
-  function renderMessages() {
+  function renderMessages(animateLast) {
     var box = els.messages;
     box.innerHTML = '';
     var sep = document.createElement('div');
@@ -259,9 +265,10 @@
     box.appendChild(sep);
 
     var prevUser = null;
-    state.messages.forEach(function (m) {
+    state.messages.forEach(function (m, idx) {
       var b = document.createElement('div');
       b.className = 'bubble ' + (m.mine ? 'mine' : 'theirs');
+      if (animateLast && idx === state.messages.length - 1) b.classList.add('enter');
       var showWho = !m.mine && state.chat && state.chat.type === 'group' && prevUser !== m.user_id;
       b.innerHTML =
         (showWho ? '<div class="who"></div>' : '') +
@@ -355,6 +362,18 @@
     els.btnWallpaper.setAttribute('aria-expanded', open ? 'true' : 'false');
   });
 
+  els.btnClearChat.addEventListener('click', function () {
+    if (!state.chat || state.chat.type !== 'group' || !isDmvas()) return;
+    if (!window.confirm('Очистить общий чат форума? (в прототипе — только на этом телефоне)')) return;
+    state.messages = [];
+    els.messages.innerHTML = '';
+    var sep = document.createElement('div');
+    sep.className = 'day-sep';
+    sep.textContent = 'сегодня · очищено';
+    els.messages.appendChild(sep);
+    toast('Общий чат очищен в прототипе.');
+  });
+
   els.btnSearch.addEventListener('click', function () {
     els.searchPanel.hidden = !els.searchPanel.hidden;
     if (!els.searchPanel.hidden) els.searchInput.focus();
@@ -418,7 +437,7 @@
       created_at: timeNow()
     });
     els.composerInput.value = '';
-    renderMessages();
+    renderMessages(true);
     sentCount += 1;
     if (sentCount === 1) {
       toast('Сообщение осталось только на этом телефоне — сервера ещё нет.');

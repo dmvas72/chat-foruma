@@ -301,7 +301,6 @@ body {
   background: #fff;
   border: 1px solid var(--line);
   box-shadow: 0 6px 18px rgba(20, 30, 80, .05);
-  animation: fade .35s ease both;
   min-width: 0;
 }
 .chat-row:active { transform: scale(.99); }
@@ -510,10 +509,15 @@ body {
   border: 1px solid var(--line);
   box-shadow: 0 6px 18px rgba(20, 30, 80, .06);
   position: relative;
-  animation: pop .28s cubic-bezier(.2, .8, .2, 1) both;
   word-break: break-word;
   overflow-wrap: anywhere;
   min-width: 0;
+}
+.bubble.enter {
+  animation: pop .28s cubic-bezier(.2, .8, .2, 1) both;
+}
+.chat-row.enter {
+  animation: fade .35s ease both;
 }
 .bubble.mine {
   align-self: flex-end;
