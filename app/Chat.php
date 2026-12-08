@@ -102,6 +102,21 @@ final class Chat
         $st = $pdo->prepare($sql);
         $st->execute([$userId]);
         $chats = $st->fetchAll();
+
+        // Страховка: общий чат всегда должен быть в списке.
+        $hasGroup = false;
+        foreach ($chats as $c) {
+            if (($c['type'] ?? '') === 'group') {
+                $hasGroup = true;
+                break;
+            }
+        }
+        if (!$hasGroup) {
+            self::ensureGroupMembership($userId);
+            $st->execute([$userId]);
+            $chats = $st->fetchAll();
+        }
+
         $out = [];
         foreach ($chats as $c) {
             $chatId = (int)$c['id'];

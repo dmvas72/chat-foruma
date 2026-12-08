@@ -94,6 +94,9 @@ jobs:
           mkdir -p dist/forum-chat/storage/cache
           touch dist/forum-chat/storage/cache/.gitkeep
           echo "${{ steps.ver.outputs.version }}" > dist/forum-chat/BUILD_VERSION.txt
+          # index.html в боевом пакете — редирект на index.php (перебивает stub после выкладки).
+          test -f dist/forum-chat/index.html
+          test -f dist/forum-chat/index.php
           tar -C dist -czf "forum-chat-${{ steps.ver.outputs.version }}.tgz" forum-chat
 
       - uses: actions/upload-artifact@v4

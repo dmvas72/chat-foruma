@@ -199,7 +199,15 @@
       var me = await API.me();
       if (me.user) {
         state.user = me.user;
-        await enterApp();
+        // Нельзя ронять на экран входа, если список чатов временно упал.
+        try {
+          await enterApp();
+        } catch (e) {
+          localStorage.setItem(NICK_KEY, state.user.nickname);
+          els.meLabel.textContent = state.user.nickname;
+          show('list');
+          startListPoll();
+        }
         return;
       }
     } catch (e) {}
@@ -217,6 +225,8 @@
   async function refreshChats() {
     var res = await API.chats();
     var next = res.chats || [];
+    // Общий чат обязан быть; если API вдруг отдал пусто — не затираем UI в ноль без нужды.
+    if (!next.length && state.chats.length) return;
     var sig = chatsSignature(next);
     if (sig === state.chatsSig) return;
     state.chats = next;

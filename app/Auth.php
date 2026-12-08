@@ -6,6 +6,22 @@ final class Auth
     private const REMEMBER_DAYS = 30;
     private const COOKIE = 'forum_remember';
 
+    public static function isHttps(): bool
+    {
+        if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+            return true;
+        }
+        $fwd = strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+        if ($fwd === 'https') {
+            return true;
+        }
+        if (!empty($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443) {
+            return true;
+        }
+        $appUrl = (string)(Env::get('APP_URL', '') ?? '');
+        return str_starts_with($appUrl, 'https://');
+    }
+
     public static function startSession(): void
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
@@ -13,10 +29,11 @@ final class Auth
         }
         $name = Env::get('SESSION_NAME', 'forum_chat_sess') ?: 'forum_chat_sess';
         session_name($name);
+        // Долгая cookie-сессия + remember-token: иначе на телефоне после обновления «вылет».
         session_set_cookie_params([
-            'lifetime' => 0,
+            'lifetime' => self::REMEMBER_DAYS * 86400,
             'path' => '/',
-            'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+            'secure' => self::isHttps(),
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
@@ -138,7 +155,7 @@ final class Auth
             setcookie(self::COOKIE, '', [
                 'expires' => time() - 3600,
                 'path' => '/',
-                'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+                'secure' => self::isHttps(),
                 'httponly' => true,
                 'samesite' => 'Lax',
             ]);
@@ -146,7 +163,13 @@ final class Auth
         $_SESSION = [];
         if (ini_get('session.use_cookies')) {
             $p = session_get_cookie_params();
-            setcookie(session_name(), '', time() - 42000, $p['path'], $p['domain'] ?? '', (bool)$p['secure'], (bool)$p['httponly']);
+            setcookie(session_name(), '', [
+                'expires' => time() - 42000,
+                'path' => $p['path'] ?: '/',
+                'secure' => self::isHttps(),
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
         }
         session_destroy();
     }
@@ -161,7 +184,8 @@ final class Auth
             return;
         }
         $pdo = Db::pdo();
-        $pdo->prepare('DELETE FROM remember_tokens WHERE user_id = ? OR expires_at <= NOW()')->execute([$userId]);
+        // Не сносим все токены пользователя: иначе вход с другого телефона выбивает текущий.
+        $pdo->prepare('DELETE FROM remember_tokens WHERE expires_at <= NOW()')->execute();
         $token = bin2hex(random_bytes(32));
         $hash = hash('sha256', $token);
         $days = self::REMEMBER_DAYS;
@@ -172,7 +196,7 @@ final class Auth
         setcookie(self::COOKIE, $token, [
             'expires' => time() + $days * 86400,
             'path' => '/',
-            'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+            'secure' => self::isHttps(),
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
