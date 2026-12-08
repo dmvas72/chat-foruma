@@ -43,8 +43,12 @@ $v = require __DIR__ . '/version.php';
           <div class="topbar-title">Чаты</div>
           <div class="topbar-sub" id="me-label"></div>
         </div>
-        <button type="button" class="icon-btn" id="btn-search" title="Найти человека">⌕</button>
-        <button type="button" class="icon-btn" id="btn-logout" title="Выйти">⎋</button>
+        <button type="button" class="icon-btn" id="btn-search" title="Найти человека" aria-label="Найти человека">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="btn-logout" title="Выйти" aria-label="Выйти">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 8V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-6a3 3 0 0 1-3-3v-1"/><path d="M15 12H3"/><path d="m7 8-4 4 4 4"/></svg>
+        </button>
       </header>
       <div class="search-panel" id="search-panel" hidden>
         <input id="search-input" type="search" placeholder="Ник для личного сообщения">
@@ -55,7 +59,9 @@ $v = require __DIR__ . '/version.php';
 
     <section id="view-chat" class="view chat-view" hidden>
       <header class="topbar chat-top">
-        <button type="button" class="icon-btn" id="btn-back">←</button>
+        <button type="button" class="icon-btn" id="btn-back" aria-label="Назад">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
         <div class="chat-peer">
           <div class="avatar" id="chat-avatar"></div>
           <div>
@@ -63,12 +69,16 @@ $v = require __DIR__ . '/version.php';
             <div class="topbar-sub" id="chat-sub">в сети</div>
           </div>
         </div>
-        <button type="button" class="icon-btn" id="btn-dm-from-chat" title="Написать автору" hidden>✉</button>
+        <button type="button" class="icon-btn" id="btn-dm-from-chat" title="Написать автору" aria-label="Написать автору" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 14.5a3.5 3.5 0 0 1-3.5 3.5H8l-4.5 3V7.5A3.5 3.5 0 0 1 7 4h10.5A3.5 3.5 0 0 1 21 7.5z"/></svg>
+        </button>
       </header>
       <div id="messages" class="messages"></div>
       <form id="composer" class="composer">
         <input id="composer-input" type="text" maxlength="2000" placeholder="Сообщение" autocomplete="off">
-        <button type="submit" class="send-btn" aria-label="Отправить">➤</button>
+        <button type="submit" class="send-btn" aria-label="Отправить">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.2 20.8 21.5 12 3.2 3.2l-.3 7.2L14 12 2.9 13.6z"/></svg>
+        </button>
       </form>
     </section>
   </div>

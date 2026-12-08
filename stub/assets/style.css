@@ -148,16 +148,30 @@ body {
 .topbar-title { font-weight: 800; font-size: 1.05rem; }
 .topbar-sub { color: var(--dim); font-size: .78rem; margin-top: 2px; font-weight: 600; }
 .icon-btn {
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--ink);
-  font-size: 1.2rem;
+  color: #3f3b5c;
   cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background .18s ease, color .18s ease, transform .18s ease;
 }
-.icon-btn:active { background: rgba(74, 79, 240, .08); }
+.icon-btn svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+.icon-btn:hover {
+  background: rgba(74, 79, 240, .1);
+  color: #4a4ff0;
+}
+.icon-btn:active {
+  background: rgba(74, 79, 240, .14);
+  transform: scale(.94);
+}
 .chat-top .chat-peer { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 .chat-top .topbar-title,
 .chat-top .topbar-sub {
@@ -336,9 +350,16 @@ body {
   border-radius: 50%;
   background: linear-gradient(135deg, #3a3bff, #8b3bff);
   color: #fff;
-  font-size: 1.1rem;
   cursor: pointer;
-  box-shadow: 0 10px 24px rgba(80, 60, 255, .35);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 18px rgba(74, 59, 255, .28);
+}
+.send-btn svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  margin-left: 2px;
 }
 .send-btn:active { transform: scale(.96); }
 
