@@ -8,7 +8,7 @@ PHP + MySQL. UI в духе Telegram: список чатов, общий «Ча
 
 ## Git и CI/CD (как в докладе, блок 8)
 
-Конвейер в GitHub Actions: [`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml)
+Пайплайн в GitHub Actions: [`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml)
 
 | Этап на слайде | Job в Actions |
 |----------------|---------------|
@@ -26,19 +26,19 @@ PHP + MySQL. UI в духе Telegram: список чатов, общий «Ча
 
 Variables (опционально): `STAGING_URL`, `PRODUCTION_URL` — ссылки для Environments.
 
-`.env` на сервер кладётся **один раз вручную**. Конвейер его не заливает и не стирает (`dangerous-clean-slate: false` + exclude `**/.env`).
+`.env` на сервер кладётся **один раз вручную**. Пайплайн его не заливает и не стирает (`dangerous-clean-slate: false` + exclude `**/.env`).
 
 ### Сценарий в зале — вариант A (заглушка → настоящий чат)
 
 Один QR весь доклад: `https://chat.it72.space/` (см. `presentation/config.js`).
 
-1. **До зала / утром:** Actions → Конвейер выкладки → **Run workflow** → **`stub`**.  
+1. **До зала / утром:** Actions → Пайплайн → **Run workflow** → **`stub`**.  
    На сайте HTML/CSS/JS-**прототип** ([`stub/`](stub/)): те же экраны (вход → список → чат), яркий UI как у боевого, но без сервера — сообщения только во вкладке. `.env` не трогается.
-2. **В конце доклада (живая выкладка):** Run workflow → **`staging`** (или `git push`).  
-   Конвейер заливает боевой чат (PHP + MySQL); зал обновляет страницу — общий чат и личные сообщения.
-3. На экране Actions зал видит этапы: проверка → сборка → выкладка.
+2. **В конце доклада (живой деплой):** Run workflow → **`staging`** (или `git push`).  
+   Пайплайн заливает боевой чат (PHP + MySQL); зал обновляет страницу — общий чат и личные сообщения.
+3. На экране Actions зал видит этапы: проверка → сборка → деплой.
 
-Перед заметной выкладкой V2 увеличьте строку в [`version.php`](version.php).
+Перед заметным деплоем V2 увеличьте строку в [`version.php`](version.php).
 
 ## Требования
 

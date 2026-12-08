@@ -5,6 +5,15 @@
   var NICK_KEY = 'forum_proto_nick';
   var COLOR_KEY = 'forum_proto_color';
   var PIN_KEY = 'forum_proto_pin';
+  var WP_KEY = 'forum_proto_wallpaper';
+  var WALLPAPERS = [
+    { id: 'mist', label: 'Туман' },
+    { id: 'dusk', label: 'Закат' },
+    { id: 'aurora', label: 'Север' },
+    { id: 'sand', label: 'Песок' },
+    { id: 'night', label: 'Ночь' },
+    { id: 'geo', label: 'Точки' }
+  ];
   var sentCount = 0;
 
   var FAKE_USERS = [
@@ -19,6 +28,7 @@
     chat: null,
     messages: [],
     selectedColor: localStorage.getItem(COLOR_KEY) || COLORS[1],
+    wallpaper: localStorage.getItem(WP_KEY) || 'mist',
     lastPeer: null
   };
 
@@ -40,6 +50,9 @@
     btnSearch: document.getElementById('btn-search'),
     btnLogout: document.getElementById('btn-logout'),
     btnBack: document.getElementById('btn-back'),
+    btnWallpaper: document.getElementById('btn-wallpaper'),
+    wallpaperPanel: document.getElementById('wallpaper-panel'),
+    wallpaperSwatches: document.getElementById('wallpaper-swatches'),
     chatTitle: document.getElementById('chat-title'),
     chatSub: document.getElementById('chat-sub'),
     chatAvatar: document.getElementById('chat-avatar'),
@@ -53,6 +66,51 @@
     els.auth.hidden = view !== 'auth';
     els.list.hidden = view !== 'list';
     els.chat.hidden = view !== 'chat';
+    if (view !== 'chat') closeWallpaperPanel();
+  }
+
+  function closeWallpaperPanel() {
+    if (!els.wallpaperPanel) return;
+    els.wallpaperPanel.hidden = true;
+    if (els.btnWallpaper) els.btnWallpaper.setAttribute('aria-expanded', 'false');
+  }
+
+  function applyWallpaper(id) {
+    var ok = false;
+    for (var i = 0; i < WALLPAPERS.length; i++) {
+      if (WALLPAPERS[i].id === id) { ok = true; break; }
+    }
+    if (!ok) id = 'mist';
+    state.wallpaper = id;
+    localStorage.setItem(WP_KEY, id);
+    els.messages.setAttribute('data-wallpaper', id);
+    if (els.wallpaperSwatches) {
+      var nodes = els.wallpaperSwatches.querySelectorAll('.wp-swatch');
+      for (var j = 0; j < nodes.length; j++) {
+        nodes[j].classList.toggle('on', nodes[j].getAttribute('data-wp') === id);
+      }
+    }
+  }
+
+  function renderWallpapers() {
+    if (!els.wallpaperSwatches) return;
+    els.wallpaperSwatches.innerHTML = '';
+    WALLPAPERS.forEach(function (wp) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'wp-swatch' + (wp.id === state.wallpaper ? ' on' : '');
+      b.setAttribute('data-wp', wp.id);
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', wp.id === state.wallpaper ? 'true' : 'false');
+      b.title = wp.label;
+      b.innerHTML = '<span></span>';
+      b.querySelector('span').textContent = wp.label;
+      b.addEventListener('click', function () {
+        applyWallpaper(wp.id);
+        closeWallpaperPanel();
+      });
+      els.wallpaperSwatches.appendChild(b);
+    });
   }
 
   function initial(nick) {
@@ -291,6 +349,12 @@
     renderChatList();
   });
 
+  els.btnWallpaper.addEventListener('click', function () {
+    var open = els.wallpaperPanel.hidden;
+    els.wallpaperPanel.hidden = !open;
+    els.btnWallpaper.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
   els.btnSearch.addEventListener('click', function () {
     els.searchPanel.hidden = !els.searchPanel.hidden;
     if (!els.searchPanel.hidden) els.searchInput.focus();
@@ -364,6 +428,8 @@
   });
 
   renderColors();
+  renderWallpapers();
+  applyWallpaper(state.wallpaper);
   var saved = localStorage.getItem(NICK_KEY);
   if (saved) els.authNick.value = saved;
   show('auth');

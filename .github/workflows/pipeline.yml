@@ -1,4 +1,4 @@
-# Конвейер как на слайде «CI/CD»:
+# Пайплайн как на слайде «CI/CD»:
 # Изменение → Проверка → Сборка → Тестовый стенд → Рабочий сайт
 #
 # Вариант A (зал):
@@ -6,7 +6,7 @@
 #   2) В конце:     Run workflow → staging/production  (настоящий чат)
 # Push в main по-прежнему выкладывает боевой чат на staging.
 
-name: Конвейер выкладки
+name: Пайплайн
 
 on:
   push:
@@ -123,7 +123,7 @@ jobs:
           test -f dist/forum-chat/index.html
 
       # dangerous-clean-slate: true стирает ВСЁ, включая .env (exclude его не спасает).
-      - name: Выкладка заглушки (FTP)
+      - name: Деплой заглушки (FTP)
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -165,7 +165,7 @@ jobs:
           echo "Пакет: $(cat forum-chat/BUILD_VERSION.txt)"
 
       # .env и storage на сервере не трогаем (без clean-slate).
-      - name: Выкладка боевого чата (FTP)
+      - name: Деплой боевого чата (FTP)
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -202,7 +202,7 @@ jobs:
           TGZ=$(find artifacts -name '*.tgz' | head -1)
           tar -xzf "$TGZ"
 
-      - name: Выкладка на рабочий (FTP)
+      - name: Деплой на рабочий (FTP)
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}

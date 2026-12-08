@@ -5,7 +5,7 @@ $v = require __DIR__ . '/version.php';
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f0f4ff">
   <title>Чат форума</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -69,11 +69,18 @@ $v = require __DIR__ . '/version.php';
             <div class="topbar-sub" id="chat-sub">в сети</div>
           </div>
         </div>
+        <button type="button" class="icon-btn" id="btn-wallpaper" title="Фон чата" aria-label="Фон чата" aria-expanded="false" aria-controls="wallpaper-panel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/></svg>
+        </button>
         <button type="button" class="icon-btn" id="btn-dm-from-chat" title="Написать автору" aria-label="Написать автору" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 14.5a3.5 3.5 0 0 1-3.5 3.5H8l-4.5 3V7.5A3.5 3.5 0 0 1 7 4h10.5A3.5 3.5 0 0 1 21 7.5z"/></svg>
         </button>
       </header>
-      <div id="messages" class="messages"></div>
+      <div id="wallpaper-panel" class="wallpaper-panel" hidden>
+        <div class="wallpaper-label">Фон чата</div>
+        <div class="wallpaper-swatches" id="wallpaper-swatches" role="listbox" aria-label="Выбор фона"></div>
+      </div>
+      <div id="messages" class="messages" data-wallpaper="mist"></div>
       <form id="composer" class="composer">
         <input id="composer-input" type="text" maxlength="2000" placeholder="Сообщение" autocomplete="off">
         <button type="submit" class="send-btn" aria-label="Отправить">
