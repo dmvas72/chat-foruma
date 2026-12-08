@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220">
+  <title>Чат форума</title>
+  <link rel="stylesheet" href="assets/style.css?v=1">
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <h1>Чат форума</h1>
+      <p>III Молодёжный форум · Тюмень</p>
+    </header>
+
+    <div id="thread" class="thread" aria-live="polite"></div>
+
+    <form id="chat" class="composer" autocomplete="off">
+      <input id="input" name="text" type="text" maxlength="500" placeholder="Написать в чат" required>
+      <button type="submit">Отправить</button>
+    </form>
+  </div>
+  <script src="assets/app.js?v=1"></script>
+</body>
+</html>

@@ -2,3 +2,4 @@
 storage/*.lock
 storage/cache/*
 !storage/cache/.gitkeep
+.idea/

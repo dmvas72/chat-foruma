@@ -1,5 +1,10 @@
 # Конвейер как на слайде «CI/CD»:
 # Изменение → Проверка → Сборка → Тестовый стенд → Рабочий сайт
+#
+# Вариант A (зал):
+#   1) До доклада: Run workflow → stub  (простая заглушка на chat.it72.space)
+#   2) В конце:     Run workflow → staging/production  (настоящий чат)
+# Push в main по-прежнему выкладывает боевой чат на staging.
 
 name: Конвейер выкладки
 
@@ -9,11 +14,12 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Куда выкладывать'
+        description: 'Что выкладывать'
         required: true
         default: staging
         type: choice
         options:
+          - stub
           - staging
           - production
 
@@ -51,10 +57,15 @@ jobs:
           test -f .env.example
           test -f version.php
           test -f index.php
+          test -d stub
+          test -f stub/index.html
 
   build:
     name: "2 · Сборка"
     needs: check
+    if: |
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.target != 'stub')
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
@@ -68,13 +79,14 @@ jobs:
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "version.php = $V"
 
-      - name: Упаковать сайт
+      - name: Упаковать боевой чат
         run: |
           mkdir -p dist
           rsync -a \
             --exclude='.git' \
             --exclude='.github' \
             --exclude='.env' \
+            --exclude='stub' \
             --exclude='storage/cache/*' \
             --exclude='storage/*.lock' \
             --exclude='dist' \
@@ -90,10 +102,50 @@ jobs:
           path: forum-chat-${{ steps.ver.outputs.version }}.tgz
           retention-days: 14
 
+  # ── Заглушка для QR в начале доклада ─────────────────────
+  stub:
+    name: "Заглушка (начало доклада)"
+    needs: check
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'stub'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Упаковать stub
+        run: |
+          mkdir -p dist/forum-chat
+          rsync -a stub/ dist/forum-chat/
+          # страховка: старый боевой index.php на сервере не должен «перебить» HTML
+          test -f dist/forum-chat/index.php
+          test -f dist/forum-chat/index.html
+
+      - name: Выкладка заглушки (FTP)
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./dist/forum-chat/
+          server-dir: ${{ secrets.FTP_STAGING_DIR }}
+          dangerous-clean-slate: true
+          exclude: |
+            **/.env
+            **/storage/**
+            **/.git*
+            **/.ftp-deploy-sync-state.json
+
+      - name: Готово
+        run: echo "На сайте сейчас заглушка. В конце доклада: Run workflow → staging."
+
   staging:
     name: "3 · Тестовый стенд"
     needs: build
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging')
+    if: |
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'staging')
     runs-on: ubuntu-latest
     environment:
       name: staging
@@ -110,8 +162,7 @@ jobs:
           tar -xzf "$TGZ"
           echo "Пакет: $(cat forum-chat/BUILD_VERSION.txt)"
 
-      - name: Выкладка на тестовый (FTP)
-        continue-on-error: true
+      - name: Выкладка боевого чата (FTP)
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -119,18 +170,15 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           local-dir: ./forum-chat/
           server-dir: ${{ secrets.FTP_STAGING_DIR }}
+          dangerous-clean-slate: true
           exclude: |
             **/.env
             **/storage/cache/**
             **/storage/*.lock
+            **/storage/**
             **/.git*
             **/BUILD_VERSION.txt
-
-      - name: Подсказка по секретам
-        run: |
-          echo "Для автовыкладки задайте Secrets репозитория:"
-          echo "  FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, FTP_STAGING_DIR"
-          echo "и Variable STAGING_URL (ссылка на тестовый сайт)."
+            **/.ftp-deploy-sync-state.json
 
   production:
     name: "4 · Рабочий сайт"
@@ -159,9 +207,10 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           local-dir: ./forum-chat/
           server-dir: ${{ secrets.FTP_PRODUCTION_DIR }}
+          dangerous-clean-slate: true
           exclude: |
             **/.env
-            **/storage/cache/**
-            **/storage/*.lock
+            **/storage/**
             **/.git*
             **/BUILD_VERSION.txt
+            **/.ftp-deploy-sync-state.json

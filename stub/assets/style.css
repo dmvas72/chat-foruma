@@ -1,0 +1,111 @@
+:root {
+  --bg: #0b1220;
+  --panel: #121a2b;
+  --ink: #eef3ff;
+  --dim: #8a96b3;
+  --line: rgba(140, 170, 255, .16);
+  --accent: #3ee0ff;
+  --mine: #1a3a4a;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font: 400 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background: radial-gradient(1200px 600px at 50% -10%, #152038, var(--bg));
+}
+
+.app {
+  max-width: 520px;
+  margin: 0 auto;
+  min-height: 100%;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 14px calc(16px + env(safe-area-inset-bottom));
+}
+
+.top h1 {
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+.top p {
+  margin: 6px 0 0;
+  color: var(--dim);
+  font-size: .92rem;
+}
+
+.thread {
+  flex: 1;
+  margin: 18px 0 14px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(18, 26, 43, .72);
+  border: 1px solid var(--line);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 280px;
+}
+
+.msg {
+  max-width: 88%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  animation: in .35s ease both;
+}
+.msg.mine {
+  align-self: flex-end;
+  background: var(--mine);
+  border-color: rgba(62, 224, 255, .28);
+}
+.msg .who {
+  font-size: .75rem;
+  font-weight: 700;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.msg.mine .who { color: #9be9ff; }
+.msg .text { white-space: pre-wrap; word-break: break-word; }
+.msg .time {
+  margin-top: 6px;
+  font-size: .7rem;
+  color: var(--dim);
+  text-align: right;
+}
+
+.composer {
+  display: flex;
+  gap: 8px;
+}
+.composer input {
+  flex: 1;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 12px 16px;
+  font: inherit;
+  outline: none;
+}
+.composer input:focus { border-color: rgba(62, 224, 255, .55); }
+.composer button {
+  border: 0;
+  border-radius: 999px;
+  padding: 0 18px;
+  font: 700 .95rem system-ui, sans-serif;
+  color: #041018;
+  background: linear-gradient(135deg, #3ee0ff, #6ecbff);
+  cursor: pointer;
+}
+
+@keyframes in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
