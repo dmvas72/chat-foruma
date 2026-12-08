@@ -138,7 +138,8 @@ jobs:
             **/.ftp-deploy-sync-state.json
 
       - name: Готово
-        run: echo "На сайте сейчас заглушка. В конце доклада: Run workflow → staging."
+        run: |
+          echo "На сайте сейчас заглушка. В конце доклада выберите Run workflow → staging."
 
   staging:
     name: "3 · Тестовый стенд"
