@@ -3,65 +3,73 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0e1621">
+  <meta name="theme-color" content="#f0f4ff">
   <title>Чат форума · прототип</title>
-  <link rel="stylesheet" href="assets/style.css?v=proto2">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Unbounded:wght@800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css?v=proto4">
 </head>
 <body>
-  <div class="app">
-    <!-- Экран входа (только в браузере, без сервера) -->
-    <section id="view-welcome" class="view welcome">
-      <div class="badge-proto">прототип · HTML / CSS / JS</div>
-      <h1>Чат форума</h1>
-      <p class="lead">III Молодёжный форум · Тюмень</p>
-      <label class="field">Как вас называть
-        <input id="nick" maxlength="24" placeholder="Никнейм" autocomplete="nickname">
-      </label>
-      <button type="button" class="btn" id="btn-enter">Открыть чат</button>
-      <p class="hint">Сообщения живут только в этой вкладке. Другие телефоны их не увидят.</p>
+  <div id="app" class="app">
+    <section id="view-auth" class="view auth-view">
+      <div class="auth-card">
+        <div class="site-badge">III Молодёжный форум · Тюмень</div>
+        <div class="auth-brand">Чат форума</div>
+        <p class="auth-lead">Прототип · без сервера</p>
+        <form id="auth-form" class="auth-form" autocomplete="on">
+          <label>Никнейм
+            <input id="auth-nick" name="nickname" maxlength="32" required placeholder="Как вас называть">
+          </label>
+          <label>PIN (4–6 цифр)
+            <input id="auth-pin" name="pin" type="password" inputmode="numeric" pattern="\d{4,6}" maxlength="6" required placeholder="Запомните его">
+          </label>
+          <div class="auth-colors" id="auth-colors" aria-label="Цвет аватара"></div>
+          <p class="auth-hint">В рабочей версии PIN откроет тот же вход с другого телефона. Здесь всё только в этой вкладке.</p>
+          <div class="auth-actions">
+            <button type="submit" class="btn primary">Создать вход</button>
+            <button type="button" class="btn ghost" id="auth-login">Войти</button>
+          </div>
+          <p class="auth-error" id="auth-error" hidden></p>
+        </form>
+      </div>
     </section>
 
-    <!-- Список чатов -->
-    <section id="view-list" class="view list" hidden>
+    <section id="view-list" class="view list-view" hidden>
       <header class="topbar">
         <div>
           <div class="topbar-title">Чаты</div>
           <div class="topbar-sub" id="me-label"></div>
         </div>
-        <span class="pill">прототип</span>
+        <button type="button" class="icon-btn" id="btn-search" title="Найти человека">⌕</button>
+        <button type="button" class="icon-btn" id="btn-logout" title="Выйти">⎋</button>
       </header>
-      <button type="button" class="chat-row" id="open-group">
-        <div class="avatar">Ч</div>
-        <div class="chat-row-body">
-          <div class="chat-row-top">
-            <strong>Чат форума</strong>
-            <span class="time">сейчас</span>
-          </div>
-          <div class="preview" id="list-preview">Нажмите, чтобы открыть</div>
-        </div>
-      </button>
-      <p class="list-note">Личные сообщения и общая база появятся в рабочей версии.</p>
+      <div class="search-panel" id="search-panel" hidden>
+        <input id="search-input" type="search" placeholder="Ник для личного сообщения">
+        <div id="search-results" class="search-results"></div>
+      </div>
+      <div id="chat-list" class="chat-list"></div>
     </section>
 
-    <!-- Экран чата -->
-    <section id="view-chat" class="view chat" hidden>
+    <section id="view-chat" class="view chat-view" hidden>
       <header class="topbar chat-top">
         <button type="button" class="icon-btn" id="btn-back" aria-label="Назад">←</button>
-        <div class="peer">
-          <div class="avatar sm">Ч</div>
+        <div class="chat-peer">
+          <div class="avatar" id="chat-avatar"></div>
           <div>
-            <div class="topbar-title">Чат форума</div>
-            <div class="topbar-sub">прототип · только у вас</div>
+            <div class="topbar-title" id="chat-title">Чат</div>
+            <div class="topbar-sub" id="chat-sub">в сети</div>
           </div>
         </div>
+        <button type="button" class="icon-btn" id="btn-dm-from-chat" title="Написать автору" hidden>✉</button>
       </header>
-      <div id="thread" class="thread" aria-live="polite"></div>
+      <div id="messages" class="messages" aria-live="polite"></div>
       <form id="composer" class="composer" autocomplete="off">
-        <input id="input" type="text" maxlength="500" placeholder="Сообщение" required>
-        <button type="submit" class="send" aria-label="Отправить">➤</button>
+        <input id="composer-input" type="text" maxlength="500" placeholder="Сообщение" required>
+        <button type="submit" class="send-btn" aria-label="Отправить">➤</button>
       </form>
     </section>
   </div>
-  <script src="assets/app.js?v=proto2"></script>
+  <script src="assets/app.js?v=proto4"></script>
 </body>
 </html>

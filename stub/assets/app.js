@@ -1,36 +1,69 @@
 (function () {
   'use strict';
 
+  var COLORS = ['#2AABEE', '#8B6BFF', '#FF5CA8', '#FFB547', '#4DFFA6', '#5B8CFF', '#FF7A59'];
   var NICK_KEY = 'forum_proto_nick';
+  var COLOR_KEY = 'forum_proto_color';
+  var PIN_KEY = 'forum_proto_pin';
   var sentCount = 0;
 
-  var els = {
-    welcome: document.getElementById('view-welcome'),
-    list: document.getElementById('view-list'),
-    chat: document.getElementById('view-chat'),
-    nick: document.getElementById('nick'),
-    btnEnter: document.getElementById('btn-enter'),
-    meLabel: document.getElementById('me-label'),
-    openGroup: document.getElementById('open-group'),
-    btnBack: document.getElementById('btn-back'),
-    thread: document.getElementById('thread'),
-    composer: document.getElementById('composer'),
-    input: document.getElementById('input'),
-    listPreview: document.getElementById('list-preview')
-  };
-
-  var state = { nick: localStorage.getItem(NICK_KEY) || '' };
-
-  var seed = [
-    { who: 'Илья', text: 'Всем привет! Кто уже на площадке?', mine: false },
-    { who: 'Мария', text: 'Мы на месте. Чат работает?', mine: false },
-    { who: 'Артём', text: 'Открыл по QR — пока только прототип на экране.', mine: false }
+  var FAKE_USERS = [
+    { id: 'u_ilya', nickname: 'Илья', avatar_color: '#4a4ff0', role: 'бурение' },
+    { id: 'u_maria', nickname: 'Мария', avatar_color: '#b03bff', role: 'геология' },
+    { id: 'u_alex', nickname: 'Алексей', avatar_color: '#2bb673', role: 'экономика' },
+    { id: 'u_olga', nickname: 'Ольга', avatar_color: '#FF5CA8', role: 'ИТ' }
   ];
 
-  function show(name) {
-    els.welcome.hidden = name !== 'welcome';
-    els.list.hidden = name !== 'list';
-    els.chat.hidden = name !== 'chat';
+  var state = {
+    user: null,
+    chat: null,
+    messages: [],
+    selectedColor: localStorage.getItem(COLOR_KEY) || COLORS[1],
+    lastPeer: null
+  };
+
+  var els = {
+    auth: document.getElementById('view-auth'),
+    list: document.getElementById('view-list'),
+    chat: document.getElementById('view-chat'),
+    authForm: document.getElementById('auth-form'),
+    authNick: document.getElementById('auth-nick'),
+    authPin: document.getElementById('auth-pin'),
+    authColors: document.getElementById('auth-colors'),
+    authError: document.getElementById('auth-error'),
+    authLogin: document.getElementById('auth-login'),
+    meLabel: document.getElementById('me-label'),
+    chatList: document.getElementById('chat-list'),
+    searchPanel: document.getElementById('search-panel'),
+    searchInput: document.getElementById('search-input'),
+    searchResults: document.getElementById('search-results'),
+    btnSearch: document.getElementById('btn-search'),
+    btnLogout: document.getElementById('btn-logout'),
+    btnBack: document.getElementById('btn-back'),
+    chatTitle: document.getElementById('chat-title'),
+    chatSub: document.getElementById('chat-sub'),
+    chatAvatar: document.getElementById('chat-avatar'),
+    messages: document.getElementById('messages'),
+    composer: document.getElementById('composer'),
+    composerInput: document.getElementById('composer-input'),
+    btnDm: document.getElementById('btn-dm-from-chat')
+  };
+
+  function show(view) {
+    els.auth.hidden = view !== 'auth';
+    els.list.hidden = view !== 'list';
+    els.chat.hidden = view !== 'chat';
+  }
+
+  function initial(nick) {
+    var t = (nick || '?').trim();
+    return t ? t.charAt(0).toUpperCase() : '?';
+  }
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
   function timeNow() {
@@ -44,65 +77,284 @@
     var el = document.createElement('div');
     el.className = 'toast';
     el.textContent = text;
-    document.querySelector('.app').appendChild(el);
+    document.getElementById('app').appendChild(el);
     setTimeout(function () { el.remove(); }, 4200);
   }
 
-  function addMessage(who, text, mine) {
-    var el = document.createElement('div');
-    el.className = 'msg' + (mine ? ' mine' : '');
-    el.innerHTML = '<div class="who"></div><div class="text"></div><div class="meta"></div>';
-    el.querySelector('.who').textContent = who;
-    el.querySelector('.text').textContent = text;
-    el.querySelector('.meta').textContent = timeNow();
-    els.thread.appendChild(el);
-    els.thread.scrollTop = els.thread.scrollHeight;
-    if (mine) {
-      els.listPreview.textContent = 'Вы: ' + text;
+  function setAuthError(msg) {
+    if (!msg) {
+      els.authError.hidden = true;
+      els.authError.textContent = '';
+      return;
     }
+    els.authError.hidden = false;
+    els.authError.textContent = msg;
   }
 
-  function renderSeed() {
-    els.thread.innerHTML = '';
-    var day = document.createElement('div');
-    day.className = 'day';
-    day.textContent = 'сегодня · прототип';
-    els.thread.appendChild(day);
-    seed.forEach(function (m) { addMessage(m.who, m.text, m.mine); });
+  function renderColors() {
+    els.authColors.innerHTML = '';
+    COLORS.forEach(function (c) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.style.background = c;
+      if (c === state.selectedColor) b.classList.add('on');
+      b.addEventListener('click', function () {
+        state.selectedColor = c;
+        localStorage.setItem(COLOR_KEY, c);
+        renderColors();
+      });
+      els.authColors.appendChild(b);
+    });
   }
 
   function enterApp() {
-    var nick = (els.nick.value || state.nick || '').trim();
-    if (nick.length < 2) {
-      els.nick.focus();
+    localStorage.setItem(NICK_KEY, state.user.nickname);
+    localStorage.setItem(COLOR_KEY, state.user.avatar_color);
+    els.meLabel.textContent = state.user.nickname;
+    show('list');
+    renderChatList();
+  }
+
+  function renderChatList() {
+    var chats = [
+      {
+        id: 'group',
+        type: 'group',
+        title: 'Чат форума',
+        color: '#5b45ff',
+        nick: 'Ч',
+        preview: 'Илья: Как быстро появляются новые функции в УПЦ?',
+        time: 'сейчас',
+        unread: 3
+      },
+      {
+        id: 'dm_maria',
+        type: 'dm',
+        title: 'Мария',
+        color: '#b03bff',
+        nick: 'М',
+        peer: FAKE_USERS[1],
+        preview: 'Можно ли сделать сайт без программиста?',
+        time: '12:40',
+        unread: 0
+      }
+    ];
+    els.chatList.innerHTML = '';
+    chats.forEach(function (c) {
+      var row = document.createElement('div');
+      row.className = 'chat-row' + (c.unread ? ' unread' : '');
+      row.innerHTML =
+        '<div class="avatar" style="background:' + c.color + '">' + escapeHtml(c.nick) + '</div>' +
+        '<div class="chat-row-body">' +
+          '<div class="chat-row-top">' +
+            '<div class="chat-row-title"></div>' +
+            '<div class="chat-row-time"></div>' +
+          '</div>' +
+          '<div class="chat-row-preview"></div>' +
+        '</div>' +
+        (c.unread ? '<span class="badge">' + c.unread + '</span>' : '');
+      row.querySelector('.chat-row-title').textContent = c.title;
+      row.querySelector('.chat-row-time').textContent = c.time;
+      row.querySelector('.chat-row-preview').textContent = c.preview;
+      row.addEventListener('click', function () { openChat(c); });
+      els.chatList.appendChild(row);
+    });
+  }
+
+  function seedGroup() {
+    return [
+      { mine: false, nickname: 'Илья', avatar_color: '#4a4ff0', user_id: 'u_ilya', text: 'Как быстро появляются новые функции в УПЦ?' },
+      { mine: false, nickname: 'Мария', avatar_color: '#b03bff', user_id: 'u_maria', text: 'Можно ли сделать сайт без программиста?' },
+      { mine: false, nickname: 'Алексей', avatar_color: '#2bb673', user_id: 'u_alex', text: 'Сколько времени прототип идёт до рабочей системы?' }
+    ];
+  }
+
+  function seedDm(peer) {
+    return [
+      { mine: false, nickname: peer.nickname, avatar_color: peer.avatar_color, user_id: peer.id, text: 'Привет! Это будет личный чат в рабочей версии.' }
+    ];
+  }
+
+  function openChat(chat) {
+    state.chat = chat;
+    state.lastPeer = chat.peer || null;
+    show('chat');
+    els.chatTitle.textContent = chat.title;
+    els.chatSub.textContent = chat.type === 'group' ? 'общий чат форума · прототип' : 'личный чат · прототип';
+    els.chatAvatar.style.background = chat.color;
+    els.chatAvatar.textContent = initial(chat.nick);
+    els.btnDm.hidden = chat.type !== 'group';
+    state.messages = (chat.type === 'group' ? seedGroup() : seedDm(chat.peer || FAKE_USERS[1])).map(function (m) {
+      return Object.assign({ created_at: timeNow() }, m);
+    });
+    sentCount = 0;
+    renderMessages();
+    els.composerInput.focus();
+  }
+
+  function renderMessages() {
+    var box = els.messages;
+    box.innerHTML = '';
+    var sep = document.createElement('div');
+    sep.className = 'day-sep';
+    sep.textContent = 'сегодня · прототип';
+    box.appendChild(sep);
+
+    var prevUser = null;
+    state.messages.forEach(function (m) {
+      var b = document.createElement('div');
+      b.className = 'bubble ' + (m.mine ? 'mine' : 'theirs');
+      var showWho = !m.mine && state.chat && state.chat.type === 'group' && prevUser !== m.user_id;
+      b.innerHTML =
+        (showWho ? '<div class="who"></div>' : '') +
+        '<div class="text"></div>' +
+        '<div class="meta"><span class="t"></span></div>';
+      if (showWho) {
+        var who = b.querySelector('.who');
+        who.textContent = m.nickname;
+        who.style.color = m.avatar_color || '#5b45ff';
+        who.style.cursor = 'pointer';
+        who.addEventListener('click', function () {
+          openChat({
+            id: 'dm_' + m.user_id,
+            type: 'dm',
+            title: m.nickname,
+            color: m.avatar_color,
+            nick: initial(m.nickname),
+            peer: { id: m.user_id, nickname: m.nickname, avatar_color: m.avatar_color }
+          });
+          toast('В рабочей версии откроется настоящий личный чат.');
+        });
+      }
+      b.querySelector('.text').textContent = m.text;
+      b.querySelector('.t').textContent = m.created_at || timeNow();
+      if (!m.mine) state.lastPeer = { id: m.user_id, nickname: m.nickname, avatar_color: m.avatar_color };
+      prevUser = m.user_id;
+      box.appendChild(b);
+    });
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function validateAuth() {
+    var nickname = els.authNick.value.trim();
+    var pin = els.authPin.value.trim();
+    if (nickname.length < 2) return 'Ник: минимум 2 символа';
+    if (!/^\d{4,6}$/.test(pin)) return 'PIN: 4–6 цифр';
+    return null;
+  }
+
+  els.authForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    setAuthError('');
+    var err = validateAuth();
+    if (err) { setAuthError(err); return; }
+    state.user = {
+      nickname: els.authNick.value.trim(),
+      avatar_color: state.selectedColor,
+      pin: els.authPin.value.trim()
+    };
+    localStorage.setItem(PIN_KEY, state.user.pin);
+    enterApp();
+    toast('Вход сохранён только в этой вкладке — сервера ещё нет.');
+  });
+
+  els.authLogin.addEventListener('click', function () {
+    setAuthError('');
+    var err = validateAuth();
+    if (err) { setAuthError(err); return; }
+    var savedNick = localStorage.getItem(NICK_KEY) || '';
+    var savedPin = localStorage.getItem(PIN_KEY) || '';
+    var nick = els.authNick.value.trim();
+    var pin = els.authPin.value.trim();
+    if (savedNick && savedPin && (nick !== savedNick || pin !== savedPin)) {
+      setAuthError('В прототипе вход только с этого телефона. Чужой PIN здесь не проверить.');
       return;
     }
-    state.nick = nick;
-    localStorage.setItem(NICK_KEY, nick);
-    els.meLabel.textContent = nick;
-    show('list');
-  }
-
-  function openChat() {
-    renderSeed();
-    sentCount = 0;
-    show('chat');
-    els.input.focus();
-  }
-
-  els.btnEnter.addEventListener('click', enterApp);
-  els.nick.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') enterApp();
+    state.user = {
+      nickname: nick,
+      avatar_color: state.selectedColor,
+      pin: pin
+    };
+    localStorage.setItem(PIN_KEY, pin);
+    enterApp();
   });
-  els.openGroup.addEventListener('click', openChat);
-  els.btnBack.addEventListener('click', function () { show('list'); });
+
+  els.btnLogout.addEventListener('click', function () {
+    state.user = null;
+    state.chat = null;
+    show('auth');
+  });
+
+  els.btnBack.addEventListener('click', function () {
+    state.chat = null;
+    show('list');
+    renderChatList();
+  });
+
+  els.btnSearch.addEventListener('click', function () {
+    els.searchPanel.hidden = !els.searchPanel.hidden;
+    if (!els.searchPanel.hidden) els.searchInput.focus();
+  });
+
+  els.searchInput.addEventListener('input', function () {
+    var q = els.searchInput.value.trim().toLowerCase();
+    els.searchResults.innerHTML = '';
+    if (q.length < 1) return;
+    FAKE_USERS.filter(function (u) {
+      return u.nickname.toLowerCase().indexOf(q) >= 0;
+    }).forEach(function (u) {
+      var hit = document.createElement('div');
+      hit.className = 'search-hit';
+      hit.innerHTML =
+        '<div class="avatar" style="background:' + u.avatar_color + '">' + escapeHtml(initial(u.nickname)) + '</div>' +
+        '<div><strong></strong><div class="topbar-sub"></div></div>';
+      hit.querySelector('strong').textContent = u.nickname;
+      hit.querySelector('.topbar-sub').textContent = u.role + ' · демо';
+      hit.addEventListener('click', function () {
+        openChat({
+          id: 'dm_' + u.id,
+          type: 'dm',
+          title: u.nickname,
+          color: u.avatar_color,
+          nick: initial(u.nickname),
+          peer: u
+        });
+        toast('Поиск и личные чаты в прототипе — демо. Общая база появится в конце.');
+      });
+      els.searchResults.appendChild(hit);
+    });
+  });
+
+  els.btnDm.addEventListener('click', function () {
+    if (!state.lastPeer) {
+      toast('Нажмите на имя в сообщении — так же будет в рабочей версии.');
+      return;
+    }
+    var p = state.lastPeer;
+    openChat({
+      id: 'dm_' + p.id,
+      type: 'dm',
+      title: p.nickname,
+      color: p.avatar_color,
+      nick: initial(p.nickname),
+      peer: p
+    });
+  });
 
   els.composer.addEventListener('submit', function (e) {
     e.preventDefault();
-    var text = (els.input.value || '').trim();
-    if (!text) return;
-    addMessage(state.nick || 'Вы', text, true);
-    els.input.value = '';
+    var text = (els.composerInput.value || '').trim();
+    if (!text || !state.user) return;
+    state.messages.push({
+      mine: true,
+      nickname: state.user.nickname,
+      avatar_color: state.user.avatar_color,
+      user_id: 'me',
+      text: text,
+      created_at: timeNow()
+    });
+    els.composerInput.value = '';
+    renderMessages();
     sentCount += 1;
     if (sentCount === 1) {
       toast('Сообщение осталось только на этом телефоне — сервера ещё нет.');
@@ -111,12 +363,9 @@
     }
   });
 
-  if (state.nick) {
-    els.nick.value = state.nick;
-    els.meLabel.textContent = state.nick;
-    show('list');
-  } else {
-    show('welcome');
-    els.nick.focus();
-  }
+  renderColors();
+  var saved = localStorage.getItem(NICK_KEY);
+  if (saved) els.authNick.value = saved;
+  show('auth');
+  els.authNick.focus();
 })();

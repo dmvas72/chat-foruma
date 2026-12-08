@@ -21,8 +21,11 @@
     var res = await fetch(url, opts);
     var data = null;
     try { data = await res.json(); } catch (e) { data = null; }
-    if (!res.ok || (data && data.ok === false)) {
-      var err = new Error((data && data.error) || ('Ошибка ' + res.status));
+    if (!res.ok || !data || data.ok === false) {
+      var err = new Error(
+        (data && data.error) ||
+        (!data ? 'Сервер вернул не JSON (часто нет .env или упал PHP)' : ('Ошибка ' + res.status))
+      );
       err.status = res.status;
       err.data = data;
       throw err;

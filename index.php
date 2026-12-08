@@ -6,8 +6,11 @@ $v = require __DIR__ . '/version.php';
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0e1621">
+  <meta name="theme-color" content="#f0f4ff">
   <title>Чат форума</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Unbounded:wght@800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/app.css?v=<?= htmlspecialchars($v, ENT_QUOTES) ?>">
 </head>
 <body>

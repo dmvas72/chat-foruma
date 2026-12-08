@@ -1,14 +1,14 @@
 <?php
 declare(strict_types=1);
 
-require_once dirname(__DIR__) . '/app/bootstrap.php';
-
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = $_GET['__path'] ?? '';
 $path = trim((string)$path, '/');
 $parts = $path === '' ? [] : explode('/', $path);
 
 try {
+    require_once dirname(__DIR__) . '/app/bootstrap.php';
+
     // POST /api/register
     if ($method === 'POST' && ($parts[0] ?? '') === 'register') {
         $body = json_body();

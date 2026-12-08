@@ -150,7 +150,7 @@
     state.chats.forEach(function (c) {
       var row = document.createElement('div');
       row.className = 'chat-row' + (c.unread ? ' unread' : '');
-      var color = c.type === 'group' ? '#2AABEE' : (c.peer && c.peer.avatar_color) || '#8B6BFF';
+      var color = c.type === 'group' ? '#5b45ff' : (c.peer && c.peer.avatar_color) || '#8B6BFF';
       var nick = c.type === 'group' ? 'Ч' : (c.peer && c.peer.nickname) || '?';
       var preview = c.preview ? ((c.preview.nickname ? c.preview.nickname + ': ' : '') + c.preview.text) : 'Нет сообщений';
       var time = c.preview ? fmtTime(c.preview.created_at) : '';
@@ -208,7 +208,7 @@
     show('chat');
     els.chatTitle.textContent = chat.title;
     els.chatSub.textContent = chat.type === 'group' ? 'общий чат форума' : 'личный чат';
-    var color = chat.type === 'group' ? '#2AABEE' : (chat.peer && chat.peer.avatar_color) || '#8B6BFF';
+    var color = chat.type === 'group' ? '#5b45ff' : (chat.peer && chat.peer.avatar_color) || '#8B6BFF';
     var nick = chat.type === 'group' ? 'Ч' : (chat.peer && chat.peer.nickname) || '?';
     els.chatAvatar.style.background = color;
     els.chatAvatar.textContent = initial(nick);
