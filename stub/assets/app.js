@@ -5,6 +5,7 @@
   var NICK_KEY = 'forum_proto_nick';
   var COLOR_KEY = 'forum_proto_color';
   var PIN_KEY = 'forum_proto_pin';
+  var AVATAR_KEY = 'forum_proto_avatar';
   var WP_KEY = 'forum_proto_wallpaper';
   var WALLPAPERS = [
     { id: 'mist', label: 'Туман' },
@@ -17,10 +18,10 @@
   var sentCount = 0;
 
   var FAKE_USERS = [
-    { id: 'u_ilya', nickname: 'Илья', avatar_color: '#4a4ff0', role: 'бурение' },
-    { id: 'u_maria', nickname: 'Мария', avatar_color: '#b03bff', role: 'геология' },
-    { id: 'u_alex', nickname: 'Алексей', avatar_color: '#2bb673', role: 'экономика' },
-    { id: 'u_olga', nickname: 'Ольга', avatar_color: '#FF5CA8', role: 'ИТ' }
+    { id: 'u_ilya', nickname: 'Илья', avatar_color: '#4a4ff0', role: 'бурение', online: true },
+    { id: 'u_maria', nickname: 'Мария', avatar_color: '#b03bff', role: 'геология', online: true },
+    { id: 'u_alex', nickname: 'Алексей', avatar_color: '#2bb673', role: 'экономика', online: false },
+    { id: 'u_olga', nickname: 'Ольга', avatar_color: '#FF5CA8', role: 'ИТ', online: true }
   ];
 
   var state = {
@@ -28,6 +29,7 @@
     chat: null,
     messages: [],
     selectedColor: localStorage.getItem(COLOR_KEY) || COLORS[1],
+    pendingAvatar: localStorage.getItem(AVATAR_KEY) || null,
     wallpaper: localStorage.getItem(WP_KEY) || 'mist',
     lastPeer: null
   };
@@ -42,7 +44,13 @@
     authColors: document.getElementById('auth-colors'),
     authError: document.getElementById('auth-error'),
     authLogin: document.getElementById('auth-login'),
+    authAvatarPreview: document.getElementById('auth-avatar-preview'),
+    authAvatarFile: document.getElementById('auth-avatar-file'),
+    authAvatarClear: document.getElementById('auth-avatar-clear'),
     meLabel: document.getElementById('me-label'),
+    meAvatar: document.getElementById('me-avatar'),
+    btnEditAvatar: document.getElementById('btn-edit-avatar'),
+    profileAvatarFile: document.getElementById('profile-avatar-file'),
     chatList: document.getElementById('chat-list'),
     searchPanel: document.getElementById('search-panel'),
     searchInput: document.getElementById('search-input'),
@@ -106,6 +114,8 @@
       id: 'me',
       nickname: state.user.nickname,
       avatar_color: state.user.avatar_color,
+      avatar_url: state.user.avatar_url || null,
+      online: true,
       me: true
     }];
     FAKE_USERS.forEach(function (u) {
@@ -113,6 +123,7 @@
         id: u.id,
         nickname: u.nickname,
         avatar_color: u.avatar_color,
+        online: !!u.online,
         me: false,
         role: u.role
       });
@@ -129,13 +140,16 @@
       row.className = 'member-row';
       if (u.me) row.disabled = true;
       row.innerHTML =
-        '<div class="avatar" style="background:' + u.avatar_color + '">' + escapeHtml(initial(u.nickname)) + '</div>' +
+        avatarHtml(u.avatar_color, u.nickname, u.avatar_url, !!u.online) +
         '<div class="member-meta">' +
           '<div class="member-name"></div>' +
           '<div class="member-tag"></div>' +
         '</div>';
       row.querySelector('.member-name').textContent = u.nickname;
-      row.querySelector('.member-tag').textContent = u.me ? 'это вы' : ((u.role || 'участник') + ' · написать');
+      row.querySelector('.member-tag').textContent = u.me
+        ? 'это вы'
+        : ((u.online ? 'в сети' : 'не в сети') + ' · ' + (u.role || 'участник'));
+      if (u.online && !u.me) row.querySelector('.member-tag').classList.add('online-label');
       if (!u.me) {
         row.addEventListener('click', function () {
           closeMembersPanel();
@@ -145,7 +159,7 @@
             title: u.nickname,
             color: u.avatar_color,
             nick: initial(u.nickname),
-            peer: { id: u.id, nickname: u.nickname, avatar_color: u.avatar_color }
+            peer: { id: u.id, nickname: u.nickname, avatar_color: u.avatar_color, online: !!u.online }
           });
           toast('В рабочей версии откроется настоящий личный чат.');
         });
@@ -210,6 +224,91 @@
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  function escapeAttr(s) {
+    return escapeHtml(s).replace(/'/g, '&#39;');
+  }
+
+  function avatarHtml(color, nick, url, online) {
+    var cls = 'avatar' + (url ? ' avatar-img' : '') + (online ? ' is-online' : '');
+    var style = url
+      ? "background-image:url('" + escapeAttr(url) + "')"
+      : 'background:' + (color || '#8B6BFF');
+    var text = url ? '' : escapeHtml(initial(nick));
+    return '<div class="' + cls + '" style="' + style + '">' + text + '</div>';
+  }
+
+  function paintAvatarEl(el, color, nick, url, online) {
+    if (!el) return;
+    el.className = 'avatar' + (url ? ' avatar-img' : '') + (online ? ' is-online' : '');
+    if (url) {
+      el.style.background = '';
+      el.style.backgroundImage = "url('" + url + "')";
+      el.textContent = '';
+    } else {
+      el.style.backgroundImage = '';
+      el.style.background = color || '#8B6BFF';
+      el.textContent = initial(nick);
+    }
+  }
+
+  function compressAvatarFile(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !file.type || file.type.indexOf('image/') !== 0) {
+        reject(new Error('Выберите изображение'));
+        return;
+      }
+      var img = new Image();
+      var obj = URL.createObjectURL(file);
+      img.onload = function () {
+        var size = 160;
+        var canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        var ctx = canvas.getContext('2d');
+        var side = Math.min(img.width, img.height);
+        var sx = (img.width - side) / 2;
+        var sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        URL.revokeObjectURL(obj);
+        resolve(canvas.toDataURL('image/jpeg', 0.86));
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(obj);
+        reject(new Error('Не удалось прочитать фото'));
+      };
+      img.src = obj;
+    });
+  }
+
+  function refreshAuthAvatarPreview() {
+    var nick = (els.authNick && els.authNick.value) || '?';
+    paintAvatarEl(els.authAvatarPreview, state.selectedColor, nick, state.pendingAvatar, false);
+    if (els.authAvatarClear) els.authAvatarClear.hidden = !state.pendingAvatar;
+  }
+
+  function updateMeChrome() {
+    if (!state.user) return;
+    els.meLabel.textContent = state.user.nickname;
+    paintAvatarEl(
+      els.meAvatar,
+      state.user.avatar_color,
+      state.user.nickname,
+      state.user.avatar_url,
+      true
+    );
+  }
+
+  function saveAvatarLocal(url) {
+    state.pendingAvatar = url;
+    if (url) localStorage.setItem(AVATAR_KEY, url);
+    else localStorage.removeItem(AVATAR_KEY);
+    if (state.user) {
+      state.user.avatar_url = url;
+      updateMeChrome();
+    }
+    refreshAuthAvatarPreview();
+  }
+
   function timeNow() {
     var d = new Date();
     return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
@@ -246,15 +345,17 @@
         state.selectedColor = c;
         localStorage.setItem(COLOR_KEY, c);
         renderColors();
+        refreshAuthAvatarPreview();
       });
       els.authColors.appendChild(b);
     });
+    refreshAuthAvatarPreview();
   }
 
   function enterApp() {
     localStorage.setItem(NICK_KEY, state.user.nickname);
     localStorage.setItem(COLOR_KEY, state.user.avatar_color);
-    els.meLabel.textContent = state.user.nickname;
+    updateMeChrome();
     show('list');
     renderChatList();
   }
@@ -287,8 +388,9 @@
     chats.forEach(function (c) {
       var row = document.createElement('div');
       row.className = 'chat-row' + (c.unread ? ' unread' : '');
+      var online = c.type === 'dm' && c.peer && c.peer.online;
       row.innerHTML =
-        '<div class="avatar" style="background:' + c.color + '">' + escapeHtml(c.nick) + '</div>' +
+        avatarHtml(c.color, c.nick, null, online) +
         '<div class="chat-row-body">' +
           '<div class="chat-row-top">' +
             '<div class="chat-row-title"></div>' +
@@ -324,9 +426,16 @@
     state.lastPeer = chat.peer || null;
     show('chat');
     els.chatTitle.textContent = chat.title;
-    els.chatSub.textContent = chat.type === 'group' ? 'общий чат форума · прототип' : 'личный чат · прототип';
-    els.chatAvatar.style.background = chat.color;
-    els.chatAvatar.textContent = initial(chat.nick);
+    els.chatSub.textContent = chat.type === 'group'
+      ? 'общий чат форума · прототип'
+      : ((chat.peer && chat.peer.online) ? 'в сети' : 'не в сети');
+    paintAvatarEl(
+      els.chatAvatar,
+      chat.color,
+      chat.nick,
+      null,
+      chat.type === 'dm' && chat.peer && chat.peer.online
+    );
     els.btnDm.hidden = chat.type !== 'group';
     els.btnMembers.hidden = chat.type !== 'group';
     els.btnClearChat.hidden = !(chat.type === 'group' && isDmvas());
@@ -404,7 +513,9 @@
     state.user = {
       nickname: nick,
       avatar_color: state.selectedColor,
-      pin: pin
+      avatar_url: state.pendingAvatar || null,
+      pin: pin,
+      online: true
     };
     localStorage.setItem(NICK_KEY, nick);
     localStorage.setItem(COLOR_KEY, state.selectedColor);
@@ -462,6 +573,43 @@
     toast('Общий чат очищен в прототипе.');
   });
 
+  if (els.authNick) {
+    els.authNick.addEventListener('input', refreshAuthAvatarPreview);
+  }
+  if (els.authAvatarFile) {
+    els.authAvatarFile.addEventListener('change', async function () {
+      var file = els.authAvatarFile.files && els.authAvatarFile.files[0];
+      els.authAvatarFile.value = '';
+      if (!file) return;
+      try {
+        saveAvatarLocal(await compressAvatarFile(file));
+      } catch (e) {
+        setAuthError(e.message || 'Не удалось выбрать фото');
+      }
+    });
+  }
+  if (els.authAvatarClear) {
+    els.authAvatarClear.addEventListener('click', function () {
+      saveAvatarLocal(null);
+    });
+  }
+  if (els.btnEditAvatar && els.profileAvatarFile) {
+    els.btnEditAvatar.addEventListener('click', function () {
+      els.profileAvatarFile.click();
+    });
+    els.profileAvatarFile.addEventListener('change', async function () {
+      var file = els.profileAvatarFile.files && els.profileAvatarFile.files[0];
+      els.profileAvatarFile.value = '';
+      if (!file || !state.user) return;
+      try {
+        saveAvatarLocal(await compressAvatarFile(file));
+        toast('Аватар сохранён в прототипе на этом телефоне.');
+      } catch (e) {
+        window.alert(e.message || 'Не удалось сохранить аватар');
+      }
+    });
+  }
+
   els.btnSearch.addEventListener('click', function () {
     els.searchPanel.hidden = !els.searchPanel.hidden;
     if (!els.searchPanel.hidden) els.searchInput.focus();
@@ -477,10 +625,10 @@
       var hit = document.createElement('div');
       hit.className = 'search-hit';
       hit.innerHTML =
-        '<div class="avatar" style="background:' + u.avatar_color + '">' + escapeHtml(initial(u.nickname)) + '</div>' +
+        avatarHtml(u.avatar_color, u.nickname, null, !!u.online) +
         '<div><strong></strong><div class="topbar-sub"></div></div>';
       hit.querySelector('strong').textContent = u.nickname;
-      hit.querySelector('.topbar-sub').textContent = u.role + ' · демо';
+      hit.querySelector('.topbar-sub').textContent = (u.online ? 'в сети · ' : 'не в сети · ') + u.role;
       hit.addEventListener('click', function () {
         openChat({
           id: 'dm_' + u.id,

@@ -78,19 +78,93 @@ final class Auth
 
     public static function findUser(int $id): ?array
     {
-        $st = Db::pdo()->prepare('SELECT id, nickname, avatar_color, created_at FROM users WHERE id = ?');
+        $st = Db::pdo()->prepare(
+            'SELECT id, nickname, avatar_color, avatar_url, created_at, last_seen_at FROM users WHERE id = ?'
+        );
         $st->execute([$id]);
         $row = $st->fetch();
         return $row ?: null;
     }
 
+    public static function isOnline(?string $lastSeenAt): bool
+    {
+        if ($lastSeenAt === null || $lastSeenAt === '') {
+            return false;
+        }
+        $ts = strtotime($lastSeenAt);
+        if ($ts === false) {
+            return false;
+        }
+        return (time() - $ts) <= 120;
+    }
+
     public static function publicUser(array $u): array
     {
+        $url = isset($u['avatar_url']) && $u['avatar_url'] !== '' ? (string)$u['avatar_url'] : null;
         return [
             'id' => (int)$u['id'],
             'nickname' => $u['nickname'],
             'avatar_color' => $u['avatar_color'],
+            'avatar_url' => $url,
+            'online' => self::isOnline($u['last_seen_at'] ?? null),
+            'last_seen_at' => $u['last_seen_at'] ?? null,
         ];
+    }
+
+    public static function touchPresence(int $userId): void
+    {
+        Db::pdo()->prepare('UPDATE users SET last_seen_at = NOW() WHERE id = ?')->execute([$userId]);
+    }
+
+    /** @return array{user:array} */
+    public static function saveAvatar(int $userId, string $dataUrl): array
+    {
+        self::rateLimit('avatar:' . $userId, 10, 600);
+
+        if (!preg_match('#^data:image/(jpeg|jpg|png|webp);base64,#i', $dataUrl, $m)) {
+            Response::error('Нужен JPEG, PNG или WebP');
+        }
+        $raw = base64_decode(substr($dataUrl, strpos($dataUrl, ',') + 1), true);
+        if ($raw === false || strlen($raw) < 32) {
+            Response::error('Битое изображение');
+        }
+        if (strlen($raw) > 350000) {
+            Response::error('Файл слишком большой (макс. ~300 КБ)');
+        }
+
+        $dir = dirname(__DIR__) . '/storage/avatars';
+        if (!is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+
+        $ext = strtolower($m[1]) === 'jpg' ? 'jpeg' : strtolower($m[1]);
+        if ($ext === 'jpeg') {
+            $ext = 'jpg';
+        }
+        $name = 'u' . $userId . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+        $path = $dir . '/' . $name;
+        if (file_put_contents($path, $raw) === false) {
+            Response::error('Не удалось сохранить аватар', 500);
+        }
+
+        $public = 'avatar.php?f=' . rawurlencode($name);
+        $old = self::findUser($userId);
+        Db::pdo()->prepare('UPDATE users SET avatar_url = ? WHERE id = ?')->execute([$public, $userId]);
+
+        if ($old && !empty($old['avatar_url']) && preg_match('/[?&]f=([a-zA-Z0-9_.]+)/', (string)$old['avatar_url'], $mm)) {
+            $prev = $dir . '/' . basename($mm[1]);
+            if (is_file($prev)) {
+                @unlink($prev);
+            }
+        }
+
+        $user = self::findUser($userId);
+        if (!$user) {
+            Response::error('Пользователь не найден', 500);
+            exit;
+        }
+        self::touchPresence($userId);
+        return ['user' => self::publicUser($user)];
     }
 
     /** @return array{user:array,created:bool} */
@@ -116,6 +190,7 @@ final class Auth
 
         Chat::ensureGroupMembership($id);
         self::loginSession($id, true);
+        self::touchPresence($id);
         $user = self::findUser($id);
         if (!$user) {
             Response::error('Не удалось создать пользователя', 500);
@@ -141,7 +216,9 @@ final class Auth
 
         Chat::ensureGroupMembership((int)$row['id']);
         self::loginSession((int)$row['id'], true);
-        return ['user' => self::publicUser($row), 'created' => false];
+        self::touchPresence((int)$row['id']);
+        $fresh = self::findUser((int)$row['id']) ?: $row;
+        return ['user' => self::publicUser($fresh), 'created' => false];
     }
 
     public static function logout(): void

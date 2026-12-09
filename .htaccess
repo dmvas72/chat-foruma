@@ -8,8 +8,9 @@ Options -Indexes
   RewriteEngine On
   RewriteBase /
 
-  # Deny direct access to app/ and sql/
-  RewriteRule ^(app|sql|storage)/ - [F,L]
+  # Deny app/sql and storage, кроме публичных аватаров
+  RewriteRule ^(app|sql)/ - [F,L]
+  RewriteRule ^storage/(?!avatars/) - [F,L]
 
   # API router
   RewriteCond %{REQUEST_FILENAME} !-f

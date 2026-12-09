@@ -26,6 +26,15 @@ $v = require __DIR__ . '/version.php';
           <label>PIN (4–6 цифр)
             <input id="auth-pin" name="pin" type="password" inputmode="numeric" pattern="\d{4,6}" maxlength="6" required placeholder="Запомните его">
           </label>
+          <div class="auth-avatar-row">
+            <div class="avatar" id="auth-avatar-preview" aria-hidden="true">?</div>
+            <div class="auth-avatar-actions">
+              <label class="btn ghost avatar-file-btn">Фото
+                <input type="file" id="auth-avatar-file" accept="image/*" hidden>
+              </label>
+              <button type="button" class="btn ghost" id="auth-avatar-clear" hidden>Убрать</button>
+            </div>
+          </div>
           <div class="auth-colors" id="auth-colors" aria-label="Цвет аватара"></div>
           <p class="auth-hint">PIN нужен, чтобы войти с другого телефона. Никуда его не отправляйте людям.</p>
           <div class="auth-actions">
@@ -39,10 +48,14 @@ $v = require __DIR__ . '/version.php';
 
     <section id="view-list" class="view list-view" hidden>
       <header class="topbar">
-        <div>
-          <div class="topbar-title">Чаты</div>
-          <div class="topbar-sub" id="me-label"></div>
-        </div>
+        <button type="button" class="me-chip" id="btn-edit-avatar" title="Сменить аватар" aria-label="Сменить аватар">
+          <div class="avatar" id="me-avatar">?</div>
+          <div class="me-chip-text">
+            <div class="topbar-title">Чаты</div>
+            <div class="topbar-sub" id="me-label"></div>
+          </div>
+        </button>
+        <input type="file" id="profile-avatar-file" accept="image/*" hidden>
         <button type="button" class="icon-btn" id="btn-search" title="Найти человека" aria-label="Найти человека">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         </button>

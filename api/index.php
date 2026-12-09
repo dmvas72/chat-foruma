@@ -36,7 +36,27 @@ try {
     // GET /api/me
     if ($method === 'GET' && ($parts[0] ?? '') === 'me') {
         $u = Auth::user();
+        if ($u) {
+            Auth::touchPresence((int)$u['id']);
+            $u = Auth::findUser((int)$u['id']) ?: $u;
+        }
         Response::json(['ok' => true, 'user' => $u ? Auth::publicUser($u) : null]);
+    }
+
+    // POST /api/presence — heartbeat «онлайн»
+    if ($method === 'POST' && ($parts[0] ?? '') === 'presence') {
+        $u = Auth::requireUser();
+        Auth::touchPresence((int)$u['id']);
+        $fresh = Auth::findUser((int)$u['id']) ?: $u;
+        Response::json(['ok' => true, 'user' => Auth::publicUser($fresh)]);
+    }
+
+    // POST /api/avatar — свой аватар (data URL)
+    if ($method === 'POST' && ($parts[0] ?? '') === 'avatar') {
+        $u = Auth::requireUser();
+        $body = json_body();
+        $res = Auth::saveAvatar((int)$u['id'], (string)($body['image'] ?? ''));
+        Response::json(['ok' => true] + $res);
     }
 
     // GET /api/chats

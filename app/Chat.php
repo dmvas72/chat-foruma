@@ -85,6 +85,7 @@ final class Chat
     {
         $pdo = Db::pdo();
         self::ensureGroupMembership($userId);
+        Auth::touchPresence($userId);
 
         $sql = "
           SELECT c.id, c.type, c.title,
@@ -150,7 +151,8 @@ final class Chat
     private static function lastPreview(int $chatId): ?array
     {
         $st = Db::pdo()->prepare(
-            'SELECT m.id, m.user_id, m.body_ciphertext, m.iv, m.created_at, u.nickname, u.avatar_color
+            'SELECT m.id, m.user_id, m.body_ciphertext, m.iv, m.created_at,
+                    u.nickname, u.avatar_color, u.avatar_url, u.last_seen_at
              FROM messages m JOIN users u ON u.id = m.user_id
              WHERE m.chat_id = ? ORDER BY m.id DESC LIMIT 1'
         );
@@ -180,7 +182,7 @@ final class Chat
     public static function dmPeer(int $chatId, int $userId): ?array
     {
         $st = Db::pdo()->prepare(
-            'SELECT u.id, u.nickname, u.avatar_color
+            'SELECT u.id, u.nickname, u.avatar_color, u.avatar_url, u.last_seen_at
              FROM chat_members cm JOIN users u ON u.id = cm.user_id
              WHERE cm.chat_id = ? AND cm.user_id <> ? LIMIT 1'
         );
@@ -197,7 +199,9 @@ final class Chat
             $peer = Auth::findUser($peerId);
         } else {
             $nick = Auth::normalizeNick((string)$peerNick);
-            $st = $pdo->prepare('SELECT id, nickname, avatar_color, created_at FROM users WHERE nickname = ?');
+            $st = $pdo->prepare(
+                'SELECT id, nickname, avatar_color, avatar_url, created_at, last_seen_at FROM users WHERE nickname = ?'
+            );
             $st->execute([$nick]);
             $peer = $st->fetch() ?: null;
         }
@@ -262,18 +266,20 @@ final class Chat
     public static function messages(int $chatId, int $userId, ?int $afterId, ?int $beforeId, int $limit = 50): array
     {
         self::assertMember($chatId, $userId);
+        Auth::touchPresence($userId);
         $limit = max(1, min(100, $limit));
         $dek = self::ensureChatKey($chatId);
         $pdo = Db::pdo();
+        $userCols = 'u.nickname, u.avatar_color, u.avatar_url, u.last_seen_at';
 
         // after_id=0 means "only newer than nothing" → empty delta (not a full history reload)
         if ($afterId !== null) {
             $st = $pdo->prepare(
-                'SELECT m.id, m.user_id, m.body_ciphertext, m.iv, m.client_msg_id, m.created_at,
-                        u.nickname, u.avatar_color
+                "SELECT m.id, m.user_id, m.body_ciphertext, m.iv, m.client_msg_id, m.created_at,
+                        {$userCols}
                  FROM messages m JOIN users u ON u.id = m.user_id
                  WHERE m.chat_id = ? AND m.id > ?
-                 ORDER BY m.id ASC LIMIT ?'
+                 ORDER BY m.id ASC LIMIT ?"
             );
             $st->bindValue(1, $chatId, PDO::PARAM_INT);
             $st->bindValue(2, max(0, $afterId), PDO::PARAM_INT);
@@ -282,11 +288,11 @@ final class Chat
             $rows = $st->fetchAll();
         } elseif ($beforeId !== null && $beforeId > 0) {
             $st = $pdo->prepare(
-                'SELECT m.id, m.user_id, m.body_ciphertext, m.iv, m.client_msg_id, m.created_at,
-                        u.nickname, u.avatar_color
+                "SELECT m.id, m.user_id, m.body_ciphertext, m.iv, m.client_msg_id, m.created_at,
+                        {$userCols}
                  FROM messages m JOIN users u ON u.id = m.user_id
                  WHERE m.chat_id = ? AND m.id < ?
-                 ORDER BY m.id DESC LIMIT ?'
+                 ORDER BY m.id DESC LIMIT ?"
             );
             $st->bindValue(1, $chatId, PDO::PARAM_INT);
             $st->bindValue(2, $beforeId, PDO::PARAM_INT);
@@ -295,13 +301,13 @@ final class Chat
             $rows = array_reverse($st->fetchAll());
         } else {
             $st = $pdo->prepare(
-                'SELECT * FROM (
+                "SELECT * FROM (
                    SELECT m.id, m.user_id, m.body_ciphertext, m.iv, m.client_msg_id, m.created_at,
-                          u.nickname, u.avatar_color
+                          {$userCols}
                    FROM messages m JOIN users u ON u.id = m.user_id
                    WHERE m.chat_id = ?
                    ORDER BY m.id DESC LIMIT ?
-                 ) t ORDER BY id ASC'
+                 ) t ORDER BY id ASC"
             );
             $st->bindValue(1, $chatId, PDO::PARAM_INT);
             $st->bindValue(2, $limit, PDO::PARAM_INT);
@@ -316,12 +322,21 @@ final class Chat
             } catch (Throwable $e) {
                 $text = '…';
             }
+            $pub = Auth::publicUser([
+                'id' => (int)$row['user_id'],
+                'nickname' => $row['nickname'],
+                'avatar_color' => $row['avatar_color'],
+                'avatar_url' => $row['avatar_url'] ?? null,
+                'last_seen_at' => $row['last_seen_at'] ?? null,
+            ]);
             $out[] = [
                 'id' => (int)$row['id'],
                 'chat_id' => $chatId,
                 'user_id' => (int)$row['user_id'],
-                'nickname' => $row['nickname'],
-                'avatar_color' => $row['avatar_color'],
+                'nickname' => $pub['nickname'],
+                'avatar_color' => $pub['avatar_color'],
+                'avatar_url' => $pub['avatar_url'],
+                'online' => $pub['online'],
                 'text' => $text,
                 'client_msg_id' => $row['client_msg_id'],
                 'created_at' => $row['created_at'],
@@ -342,6 +357,7 @@ final class Chat
     public static function send(int $chatId, int $userId, string $text, ?string $clientMsgId): array
     {
         self::assertMember($chatId, $userId);
+        Auth::touchPresence($userId);
         self::postCooldown($userId);
 
         $text = trim($text);
@@ -364,7 +380,7 @@ final class Chat
         if ($clientMsgId) {
             $ex = $pdo->prepare(
                 'SELECT m.id, m.user_id, m.body_ciphertext, m.iv, m.client_msg_id, m.created_at,
-                        u.nickname, u.avatar_color
+                        u.nickname, u.avatar_color, u.avatar_url, u.last_seen_at
                  FROM messages m JOIN users u ON u.id = m.user_id
                  WHERE m.chat_id = ? AND m.user_id = ? AND m.client_msg_id = ?'
             );
@@ -372,17 +388,7 @@ final class Chat
             $existing = $ex->fetch();
             if ($existing) {
                 $dek = self::ensureChatKey($chatId);
-                return [
-                    'id' => (int)$existing['id'],
-                    'chat_id' => $chatId,
-                    'user_id' => (int)$existing['user_id'],
-                    'nickname' => $existing['nickname'],
-                    'avatar_color' => $existing['avatar_color'],
-                    'text' => Crypto::decrypt($existing['body_ciphertext'], $existing['iv'], $dek),
-                    'client_msg_id' => $existing['client_msg_id'],
-                    'created_at' => $existing['created_at'],
-                    'mine' => true,
-                ];
+                return self::messagePayload($existing, $chatId, true, Crypto::decrypt($existing['body_ciphertext'], $existing['iv'], $dek));
             }
         }
 
@@ -398,24 +404,19 @@ final class Chat
             if ($clientMsgId) {
                 $ex = $pdo->prepare(
                     'SELECT m.id, m.user_id, m.body_ciphertext, m.iv, m.client_msg_id, m.created_at,
-                            u.nickname, u.avatar_color
+                            u.nickname, u.avatar_color, u.avatar_url, u.last_seen_at
                      FROM messages m JOIN users u ON u.id = m.user_id
                      WHERE m.chat_id = ? AND m.user_id = ? AND m.client_msg_id = ?'
                 );
                 $ex->execute([$chatId, $userId, $clientMsgId]);
                 $existing = $ex->fetch();
                 if ($existing) {
-                    return [
-                        'id' => (int)$existing['id'],
-                        'chat_id' => $chatId,
-                        'user_id' => (int)$existing['user_id'],
-                        'nickname' => $existing['nickname'],
-                        'avatar_color' => $existing['avatar_color'],
-                        'text' => Crypto::decrypt($existing['body_ciphertext'], $existing['iv'], $dek),
-                        'client_msg_id' => $existing['client_msg_id'],
-                        'created_at' => $existing['created_at'],
-                        'mine' => true,
-                    ];
+                    return self::messagePayload(
+                        $existing,
+                        $chatId,
+                        true,
+                        Crypto::decrypt($existing['body_ciphertext'], $existing['iv'], $dek)
+                    );
                 }
             }
             throw $e;
@@ -434,17 +435,45 @@ final class Chat
         $ts = $pdo->prepare('SELECT created_at FROM messages WHERE id = ?');
         $ts->execute([$id]);
         $createdAt = $ts->fetchColumn();
+        $pub = Auth::publicUser($user);
 
         return [
             'id' => $id,
             'chat_id' => $chatId,
             'user_id' => $userId,
-            'nickname' => $user['nickname'],
-            'avatar_color' => $user['avatar_color'],
+            'nickname' => $pub['nickname'],
+            'avatar_color' => $pub['avatar_color'],
+            'avatar_url' => $pub['avatar_url'],
+            'online' => true,
             'text' => $text,
             'client_msg_id' => $clientMsgId,
             'created_at' => $createdAt ?: date('Y-m-d H:i:s'),
             'mine' => true,
+        ];
+    }
+
+    /** @param array<string,mixed> $row */
+    private static function messagePayload(array $row, int $chatId, bool $mine, string $text): array
+    {
+        $pub = Auth::publicUser([
+            'id' => (int)$row['user_id'],
+            'nickname' => $row['nickname'],
+            'avatar_color' => $row['avatar_color'],
+            'avatar_url' => $row['avatar_url'] ?? null,
+            'last_seen_at' => $row['last_seen_at'] ?? null,
+        ]);
+        return [
+            'id' => (int)$row['id'],
+            'chat_id' => $chatId,
+            'user_id' => (int)$row['user_id'],
+            'nickname' => $pub['nickname'],
+            'avatar_color' => $pub['avatar_color'],
+            'avatar_url' => $pub['avatar_url'],
+            'online' => $pub['online'],
+            'text' => $text,
+            'client_msg_id' => $row['client_msg_id'],
+            'created_at' => $row['created_at'],
+            'mine' => $mine,
         ];
     }
 
@@ -454,8 +483,9 @@ final class Chat
         if (mb_strlen($q) < 1) {
             return [];
         }
+        Auth::touchPresence($userId);
         $st = Db::pdo()->prepare(
-            'SELECT id, nickname, avatar_color FROM users
+            'SELECT id, nickname, avatar_color, avatar_url, last_seen_at FROM users
              WHERE id <> ? AND nickname LIKE ?
              ORDER BY nickname ASC LIMIT 20'
         );
@@ -467,8 +497,9 @@ final class Chat
     public static function members(int $chatId, int $userId): array
     {
         self::assertMember($chatId, $userId);
+        Auth::touchPresence($userId);
         $st = Db::pdo()->prepare(
-            'SELECT u.id, u.nickname, u.avatar_color
+            'SELECT u.id, u.nickname, u.avatar_color, u.avatar_url, u.last_seen_at
              FROM chat_members cm
              JOIN users u ON u.id = cm.user_id
              WHERE cm.chat_id = ?

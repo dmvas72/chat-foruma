@@ -2,4 +2,6 @@
 storage/*.lock
 storage/cache/*
 !storage/cache/.gitkeep
+storage/avatars/*
+!storage/avatars/.gitkeep
 .idea/

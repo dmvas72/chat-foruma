@@ -22,6 +22,7 @@
     messages: [],
     pollTimer: 0,
     selectedColor: localStorage.getItem(COLOR_KEY) || COLORS[0],
+    pendingAvatar: null,
     wallpaper: localStorage.getItem(WP_KEY) || 'mist',
     soundOn: true,
     lastPeerUserId: null
@@ -37,7 +38,13 @@
     authColors: document.getElementById('auth-colors'),
     authError: document.getElementById('auth-error'),
     authLogin: document.getElementById('auth-login'),
+    authAvatarPreview: document.getElementById('auth-avatar-preview'),
+    authAvatarFile: document.getElementById('auth-avatar-file'),
+    authAvatarClear: document.getElementById('auth-avatar-clear'),
     meLabel: document.getElementById('me-label'),
+    meAvatar: document.getElementById('me-avatar'),
+    btnEditAvatar: document.getElementById('btn-edit-avatar'),
+    profileAvatarFile: document.getElementById('profile-avatar-file'),
     chatList: document.getElementById('chat-list'),
     searchPanel: document.getElementById('search-panel'),
     searchInput: document.getElementById('search-input'),
@@ -72,7 +79,16 @@
   function chatsSignature(list) {
     return (list || []).map(function (c) {
       var p = c.preview || {};
-      return [c.id, c.unread || 0, p.id || '', p.text || '', p.created_at || ''].join('|');
+      var peer = c.peer || {};
+      return [
+        c.id,
+        c.unread || 0,
+        p.id || '',
+        p.text || '',
+        p.created_at || '',
+        peer.online ? 1 : 0,
+        peer.avatar_url || ''
+      ].join('|');
     }).join(';;');
   }
 
@@ -116,17 +132,26 @@
       row.className = 'member-row';
       if (u.me) row.disabled = true;
       row.innerHTML =
-        avatarHtml(u.avatar_color, u.nickname) +
+        avatarHtml(u.avatar_color, u.nickname, u.avatar_url, !!u.online) +
         '<div class="member-meta">' +
           '<div class="member-name"></div>' +
           '<div class="member-tag"></div>' +
         '</div>';
       row.querySelector('.member-name').textContent = u.nickname;
-      row.querySelector('.member-tag').textContent = u.me ? 'это вы' : 'написать в личные';
+      row.querySelector('.member-tag').textContent = u.me
+        ? 'это вы'
+        : (u.online ? 'в сети · написать' : 'не в сети · написать');
+      if (u.online && !u.me) row.querySelector('.member-tag').classList.add('online-label');
       if (!u.me) {
         row.addEventListener('click', function () {
           closeMembersPanel();
-          openDmWith({ id: u.id, nickname: u.nickname, avatar_color: u.avatar_color });
+          openDmWith({
+            id: u.id,
+            nickname: u.nickname,
+            avatar_color: u.avatar_color,
+            avatar_url: u.avatar_url || null,
+            online: !!u.online
+          });
         });
       }
       els.membersList.appendChild(row);
@@ -188,14 +213,97 @@
     return t ? t.charAt(0).toUpperCase() : '?';
   }
 
-  function avatarHtml(color, nick) {
-    return '<div class="avatar" style="background:' + color + '">' + escapeHtml(initial(nick)) + '</div>';
-  }
-
   function escapeHtml(s) {
     return String(s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function escapeAttr(s) {
+    return escapeHtml(s).replace(/'/g, '&#39;');
+  }
+
+  function avatarHtml(color, nick, url, online) {
+    var cls = 'avatar' + (url ? ' avatar-img' : '') + (online ? ' is-online' : '');
+    var style = url
+      ? "background-image:url('" + escapeAttr(url) + "')"
+      : 'background:' + (color || '#8B6BFF');
+    var text = url ? '' : escapeHtml(initial(nick));
+    return '<div class="' + cls + '" style="' + style + '">' + text + '</div>';
+  }
+
+  function paintAvatarEl(el, color, nick, url, online) {
+    if (!el) return;
+    el.className = 'avatar' + (url ? ' avatar-img' : '') + (online ? ' is-online' : '');
+    if (url) {
+      el.style.background = '';
+      el.style.backgroundImage = "url('" + url + "')";
+      el.textContent = '';
+    } else {
+      el.style.backgroundImage = '';
+      el.style.background = color || '#8B6BFF';
+      el.textContent = initial(nick);
+    }
+  }
+
+  function compressAvatarFile(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !file.type || file.type.indexOf('image/') !== 0) {
+        reject(new Error('Выберите изображение'));
+        return;
+      }
+      var img = new Image();
+      var obj = URL.createObjectURL(file);
+      img.onload = function () {
+        var size = 160;
+        var canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        var ctx = canvas.getContext('2d');
+        var side = Math.min(img.width, img.height);
+        var sx = (img.width - side) / 2;
+        var sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        URL.revokeObjectURL(obj);
+        resolve(canvas.toDataURL('image/jpeg', 0.86));
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(obj);
+        reject(new Error('Не удалось прочитать фото'));
+      };
+      img.src = obj;
+    });
+  }
+
+  function refreshAuthAvatarPreview() {
+    var nick = (els.authNick && els.authNick.value) || '?';
+    paintAvatarEl(els.authAvatarPreview, state.selectedColor, nick, state.pendingAvatar, false);
+    if (els.authAvatarClear) els.authAvatarClear.hidden = !state.pendingAvatar;
+  }
+
+  async function uploadPendingAvatar() {
+    if (!state.pendingAvatar) return;
+    try {
+      var res = await API.setAvatar(state.pendingAvatar);
+      state.user = res.user;
+      state.pendingAvatar = null;
+      refreshAuthAvatarPreview();
+      updateMeChrome();
+    } catch (e) {
+      setAuthError(e.message || 'Не удалось загрузить аватар');
+    }
+  }
+
+  function updateMeChrome() {
+    if (!state.user) return;
+    els.meLabel.textContent = state.user.nickname;
+    paintAvatarEl(
+      els.meAvatar,
+      state.user.avatar_color,
+      state.user.nickname,
+      state.user.avatar_url,
+      true
+    );
   }
 
   function fmtTime(iso) {
@@ -234,9 +342,11 @@
         state.selectedColor = c;
         localStorage.setItem(COLOR_KEY, c);
         renderColors();
+        refreshAuthAvatarPreview();
       });
       els.authColors.appendChild(b);
     });
+    refreshAuthAvatarPreview();
   }
 
   function setAuthError(msg) {
@@ -263,7 +373,7 @@
           await enterApp();
         } catch (e) {
           localStorage.setItem(NICK_KEY, state.user.nickname);
-          els.meLabel.textContent = state.user.nickname;
+          updateMeChrome();
           show('list');
           startListPoll();
         }
@@ -275,8 +385,9 @@
 
   async function enterApp() {
     localStorage.setItem(NICK_KEY, state.user.nickname);
-    els.meLabel.textContent = state.user.nickname;
+    updateMeChrome();
     show('list');
+    await uploadPendingAvatar();
     await refreshChats();
     startListPoll();
   }
@@ -300,11 +411,13 @@
       row.className = 'chat-row';
       var color = c.type === 'group' ? '#5b45ff' : (c.peer && c.peer.avatar_color) || '#8B6BFF';
       var nick = c.type === 'group' ? 'Ч' : (c.peer && c.peer.nickname) || '?';
+      var url = c.type === 'group' ? null : (c.peer && c.peer.avatar_url) || null;
+      var online = c.type === 'dm' && c.peer && c.peer.online;
       var preview = c.preview ? ((c.preview.nickname ? c.preview.nickname + ': ' : '') + c.preview.text) : 'Нет сообщений';
       var time = c.preview ? fmtTime(c.preview.created_at) : '';
       if (c.unread) row.classList.add('unread');
       row.innerHTML =
-        avatarHtml(color, nick) +
+        avatarHtml(color, nick, url, online) +
         '<div class="chat-row-body">' +
           '<div class="chat-row-top">' +
             '<div class="chat-row-title"></div>' +
@@ -332,18 +445,57 @@
     stopPoll();
     async function tick() {
       try {
-        if (!state.chat) await refreshChats();
+        if (!state.chat) {
+          try { await API.presence(); } catch (e1) {}
+          await refreshChats();
+        }
       } catch (e) {}
       state.pollTimer = setTimeout(tick, 2500);
     }
     state.pollTimer = setTimeout(tick, 2500);
   }
 
+  async function refreshOpenChatPresence() {
+    if (!state.chat) return;
+    if (state.chat.type === 'dm') {
+      try {
+        var res = await API.chats();
+        var next = res.chats || [];
+        state.chats = next;
+        state.chatsSig = chatsSignature(next);
+        var found = null;
+        for (var i = 0; i < next.length; i++) {
+          if (next[i].id === state.chat.id) { found = next[i]; break; }
+        }
+        if (found && found.peer) {
+          state.chat.peer = found.peer;
+          state.chat.title = found.title || state.chat.title;
+          els.chatSub.textContent = found.peer.online ? 'в сети' : 'не в сети';
+          paintAvatarEl(
+            els.chatAvatar,
+            found.peer.avatar_color,
+            found.peer.nickname,
+            found.peer.avatar_url,
+            !!found.peer.online
+          );
+        }
+      } catch (e) {}
+      return;
+    }
+    if (state.chat.type === 'group' && els.membersPanel && !els.membersPanel.hidden) {
+      await loadMembers();
+    }
+  }
+
   function startChatPoll() {
     stopPoll();
     async function tick() {
       try {
-        if (state.chat) await pullNew();
+        if (state.chat) {
+          try { await API.presence(); } catch (e1) {}
+          await refreshOpenChatPresence();
+          await pullNew();
+        }
       } catch (e) {}
       state.pollTimer = setTimeout(tick, 1200);
     }
@@ -356,11 +508,14 @@
     state.lastPeerUserId = null;
     show('chat');
     els.chatTitle.textContent = chat.title;
-    els.chatSub.textContent = chat.type === 'group' ? 'общий чат форума' : 'личный чат';
+    els.chatSub.textContent = chat.type === 'group'
+      ? 'общий чат форума'
+      : ((chat.peer && chat.peer.online) ? 'в сети' : 'не в сети');
     var color = chat.type === 'group' ? '#5b45ff' : (chat.peer && chat.peer.avatar_color) || '#8B6BFF';
     var nick = chat.type === 'group' ? 'Ч' : (chat.peer && chat.peer.nickname) || '?';
-    els.chatAvatar.style.background = color;
-    els.chatAvatar.textContent = initial(nick);
+    var url = chat.type === 'group' ? null : (chat.peer && chat.peer.avatar_url) || null;
+    var online = chat.type === 'dm' && chat.peer && chat.peer.online;
+    paintAvatarEl(els.chatAvatar, color, nick, url, online);
     els.btnDm.hidden = chat.type !== 'group';
     els.btnMembers.hidden = chat.type !== 'group';
     els.btnClearChat.hidden = !(chat.type === 'group' && isDmvas());
@@ -404,7 +559,12 @@
       b.querySelector('.who').style.color = m.avatar_color || '#2AABEE';
       b.querySelector('.who').style.cursor = 'pointer';
       b.querySelector('.who').addEventListener('click', function () {
-        openDmWith({ id: m.user_id, nickname: m.nickname, avatar_color: m.avatar_color });
+        openDmWith({
+          id: m.user_id,
+          nickname: m.nickname,
+          avatar_color: m.avatar_color,
+          avatar_url: m.avatar_url || null
+        });
       });
     }
     b.querySelector('.text').textContent = m.text;
@@ -544,6 +704,7 @@
       user_id: state.user.id,
       nickname: state.user.nickname,
       avatar_color: state.user.avatar_color,
+      avatar_url: state.user.avatar_url || null,
       text: text,
       created_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
       mine: true,
@@ -653,6 +814,49 @@
     }
   });
 
+  if (els.authNick) {
+    els.authNick.addEventListener('input', refreshAuthAvatarPreview);
+  }
+  if (els.authAvatarFile) {
+    els.authAvatarFile.addEventListener('change', async function () {
+      var file = els.authAvatarFile.files && els.authAvatarFile.files[0];
+      els.authAvatarFile.value = '';
+      if (!file) return;
+      try {
+        state.pendingAvatar = await compressAvatarFile(file);
+        refreshAuthAvatarPreview();
+      } catch (e) {
+        setAuthError(e.message || 'Не удалось выбрать фото');
+      }
+    });
+  }
+  if (els.authAvatarClear) {
+    els.authAvatarClear.addEventListener('click', function () {
+      state.pendingAvatar = null;
+      refreshAuthAvatarPreview();
+    });
+  }
+  if (els.btnEditAvatar && els.profileAvatarFile) {
+    els.btnEditAvatar.addEventListener('click', function () {
+      els.profileAvatarFile.click();
+    });
+    els.profileAvatarFile.addEventListener('change', async function () {
+      var file = els.profileAvatarFile.files && els.profileAvatarFile.files[0];
+      els.profileAvatarFile.value = '';
+      if (!file || !state.user) return;
+      try {
+        var dataUrl = await compressAvatarFile(file);
+        var res = await API.setAvatar(dataUrl);
+        state.user = res.user;
+        updateMeChrome();
+        state.chatsSig = '';
+        await refreshChats();
+      } catch (e) {
+        window.alert(e.message || 'Не удалось сохранить аватар');
+      }
+    });
+  }
+
   els.btnSearch.addEventListener('click', function () {
     els.searchPanel.hidden = !els.searchPanel.hidden;
     if (!els.searchPanel.hidden) els.searchInput.focus();
@@ -673,8 +877,8 @@
         (res.users || []).forEach(function (u) {
           var row = document.createElement('div');
           row.className = 'search-hit';
-          row.innerHTML = avatarHtml(u.avatar_color, u.nickname) + '<div></div>';
-          row.querySelector('div').textContent = u.nickname;
+          row.innerHTML = avatarHtml(u.avatar_color, u.nickname, u.avatar_url, !!u.online) + '<div></div>';
+          row.querySelector('div:last-child').textContent = u.nickname + (u.online ? ' · в сети' : '');
           row.addEventListener('click', function () {
             els.searchPanel.hidden = true;
             openDmWith(u);

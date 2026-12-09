@@ -53,6 +53,12 @@
     members: function (chatId) {
       return request('GET', 'chats/' + chatId + '/members');
     },
+    presence: function () {
+      return request('POST', 'presence', {});
+    },
+    setAvatar: function (imageDataUrl) {
+      return request('POST', 'avatar', { image: imageDataUrl });
+    },
     users: function (q) {
       return request('GET', 'users?q=' + encodeURIComponent(q || ''));
     }
