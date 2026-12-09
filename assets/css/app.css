@@ -627,6 +627,29 @@ body {
   margin-bottom: 3px;
 }
 .bubble .text { font-weight: 600; }
+.bubble.media-bubble {
+  padding: 8px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.bubble.media-bubble.mine { background: transparent; border-color: transparent; }
+.bubble .msg-image {
+  display: block;
+  max-width: min(240px, 70vw);
+  max-height: 280px;
+  width: auto;
+  height: auto;
+  border-radius: 14px;
+  object-fit: cover;
+  cursor: zoom-in;
+  box-shadow: 0 8px 20px rgba(20, 30, 80, .14);
+}
+.bubble .sticker-glyph {
+  font-size: 4.2rem;
+  line-height: 1;
+  filter: drop-shadow(0 8px 16px rgba(20, 30, 80, .12));
+}
 .bubble .meta {
   display: flex;
   justify-content: flex-end;
@@ -636,18 +659,90 @@ body {
   font-size: .68rem;
   font-weight: 600;
 }
+.bubble.media-bubble .meta {
+  padding: 0 4px;
+  text-shadow: 0 1px 2px rgba(255,255,255,.8);
+}
 .bubble.pending { opacity: .7; }
 .bubble.failed { box-shadow: inset 0 0 0 1px var(--danger); }
 
-.composer {
+.sticker-panel {
+  flex-shrink: 0;
+  border-top: 1px solid var(--line);
+  background: rgba(255, 255, 255, .96);
+  padding: 10px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));
+  max-height: 42vh;
+  overflow: auto;
+}
+.sticker-tabs {
   display: flex;
   gap: 8px;
+  margin-bottom: 10px;
+}
+.sticker-tab {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 999px;
+  padding: 7px 12px;
+  font: 700 12px var(--font);
+  color: var(--dim);
+  cursor: pointer;
+}
+.sticker-tab.on {
+  color: #fff;
+  background: linear-gradient(135deg, #3a3bff, #8b3bff);
+  border-color: transparent;
+}
+.sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+}
+.sticker-grid-lg {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.sticker-item {
+  border: 0;
+  background: transparent;
+  border-radius: 12px;
+  font-size: 1.55rem;
+  line-height: 1;
+  padding: 8px 4px;
+  cursor: pointer;
+}
+.sticker-item:hover { background: rgba(74, 79, 240, .08); }
+.sticker-item:active { transform: scale(.94); }
+.sticker-grid-lg .sticker-item { font-size: 2.6rem; padding: 12px 6px; }
+.sticker-pay {
+  text-align: center;
+  padding: 18px 12px 12px;
+}
+.sticker-pay-title {
+  font-weight: 800;
+  font-size: 1.05rem;
+  margin-bottom: 4px;
+}
+.sticker-pay-sub {
+  color: var(--dim);
+  font-size: .85rem;
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+
+.composer {
+  display: flex;
+  gap: 6px;
   align-items: center;
   padding: 10px max(12px, env(safe-area-inset-right, 0px)) calc(10px + var(--safe-b)) max(12px, env(safe-area-inset-left, 0px));
   background: rgba(255, 255, 255, .9);
   border-top: 1px solid var(--line);
   flex-shrink: 0;
   min-width: 0;
+}
+.composer-tool {
+  width: 40px;
+  height: 40px;
 }
 .composer input {
   flex: 1;
@@ -687,6 +782,10 @@ body {
   margin-left: 2px;
 }
 .send-btn:active { transform: scale(.96); }
+
+@media (max-width: 420px) {
+  .sticker-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
 
 @keyframes pop {
   from { opacity: 0; transform: translateY(10px) scale(.98); }

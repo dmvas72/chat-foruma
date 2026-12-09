@@ -47,6 +47,12 @@
     send: function (chatId, payload) {
       return request('POST', 'chats/' + chatId + '/messages', payload);
     },
+    stickers: function () {
+      return request('GET', 'stickers');
+    },
+    buyStickers: function (packId) {
+      return request('POST', 'stickers/buy', { pack_id: packId || 'premium' });
+    },
     clearChat: function (chatId) {
       return request('POST', 'chats/' + chatId + '/clear', {});
     },

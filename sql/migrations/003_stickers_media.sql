@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS sticker_purchases (
+  user_id INT UNSIGNED NOT NULL,
+  pack_id VARCHAR(32) NOT NULL,
+  price_rub INT UNSIGNED NOT NULL DEFAULT 10,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, pack_id),
+  CONSTRAINT fk_sticker_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -115,13 +115,33 @@ try {
         $u = Auth::requireUser();
         $chatId = (int)$parts[1];
         $body = json_body();
-        $msg = Chat::send(
-            $chatId,
-            (int)$u['id'],
-            (string)($body['text'] ?? ''),
-            isset($body['client_msg_id']) ? (string)$body['client_msg_id'] : null
-        );
+        $msg = Chat::send($chatId, (int)$u['id'], [
+            'kind' => (string)($body['kind'] ?? 'text'),
+            'text' => (string)($body['text'] ?? ''),
+            'image' => (string)($body['image'] ?? ''),
+            'sticker_id' => (string)($body['sticker_id'] ?? ''),
+            'pack' => (string)($body['pack'] ?? ''),
+            'client_msg_id' => isset($body['client_msg_id']) ? (string)$body['client_msg_id'] : null,
+        ]);
         Response::json(['ok' => true, 'message' => $msg]);
+    }
+
+    // GET /api/stickers
+    if ($method === 'GET' && ($parts[0] ?? '') === 'stickers' && count($parts) === 1) {
+        $u = Auth::requireUser();
+        Response::json(['ok' => true] + Stickers::catalog((int)$u['id']));
+    }
+
+    // POST /api/stickers/buy
+    if ($method === 'POST' && ($parts[0] ?? '') === 'stickers' && ($parts[1] ?? '') === 'buy') {
+        $u = Auth::requireUser();
+        $body = json_body();
+        $packId = (string)($body['pack_id'] ?? Stickers::PREMIUM_PACK);
+        if ($packId !== Stickers::PREMIUM_PACK) {
+            Response::error('Этот набор нельзя купить');
+        }
+        $res = Stickers::buyPremium((int)$u['id']);
+        Response::json(['ok' => true] + $res);
     }
 
     // GET /api/users?q=

@@ -8,9 +8,9 @@ Options -Indexes
   RewriteEngine On
   RewriteBase /
 
-  # Deny app/sql and storage, кроме публичных аватаров
+  # Deny app/sql and storage, кроме публичных аватаров/медиа
   RewriteRule ^(app|sql)/ - [F,L]
-  RewriteRule ^storage/(?!avatars/) - [F,L]
+  RewriteRule ^storage/(?!(avatars|media)/) - [F,L]
 
   # API router
   RewriteCond %{REQUEST_FILENAME} !-f

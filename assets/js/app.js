@@ -14,6 +14,27 @@
     { id: 'geo', label: 'Точки' }
   ];
 
+  var FALLBACK_EMOJIS = [
+    '😀', '😁', '😂', '🤣', '😊', '😍', '🥰', '😎',
+    '🤔', '😴', '😭', '😤', '👍', '👎', '👏', '🙏',
+    '🔥', '✨', '🎉', '❤️', '💯', '🚀', '⚡', '🌟',
+    '😅', '🤝', '👀', '💪', '🥳', '🫡', '😇', '😜'
+  ];
+  var FALLBACK_PREMIUM = [
+    { id: 'rocket', glyph: '🚀' },
+    { id: 'fire', glyph: '🔥' },
+    { id: 'gem', glyph: '💎' },
+    { id: 'crown', glyph: '👑' },
+    { id: 'trophy', glyph: '🏆' },
+    { id: 'star', glyph: '🌟' },
+    { id: 'boom', glyph: '💥' },
+    { id: 'unicorn', glyph: '🦄' },
+    { id: 'dragon', glyph: '🐉' },
+    { id: 'alien', glyph: '👽' },
+    { id: 'robot', glyph: '🤖' },
+    { id: 'party', glyph: '🥳' }
+  ];
+
   var state = {
     user: null,
     chats: [],
@@ -25,7 +46,13 @@
     pendingAvatar: null,
     wallpaper: localStorage.getItem(WP_KEY) || 'mist',
     soundOn: true,
-    lastPeerUserId: null
+    lastPeerUserId: null,
+    stickersLoaded: false,
+    stickersUnlocked: false,
+    stickerTab: 'emoji',
+    emojiList: FALLBACK_EMOJIS.slice(),
+    premiumItems: FALLBACK_PREMIUM.slice(),
+    premiumPrice: 10
   };
 
   var els = {
@@ -63,6 +90,15 @@
     chatSub: document.getElementById('chat-sub'),
     chatAvatar: document.getElementById('chat-avatar'),
     messages: document.getElementById('messages'),
+    stickerPanel: document.getElementById('sticker-panel'),
+    stickerEmoji: document.getElementById('sticker-emoji'),
+    stickerPremium: document.getElementById('sticker-premium'),
+    stickerPay: document.getElementById('sticker-pay'),
+    stickerPremiumGrid: document.getElementById('sticker-premium-grid'),
+    btnBuyStickers: document.getElementById('btn-buy-stickers'),
+    btnAttach: document.getElementById('btn-attach'),
+    chatImageFile: document.getElementById('chat-image-file'),
+    btnStickers: document.getElementById('btn-stickers'),
     composer: document.getElementById('composer'),
     composerInput: document.getElementById('composer-input'),
     btnDm: document.getElementById('btn-dm-from-chat')
@@ -99,6 +135,7 @@
     if (view !== 'chat') {
       closeWallpaperPanel();
       closeMembersPanel();
+      closeStickerPanel();
     }
   }
 
@@ -112,6 +149,12 @@
     if (!els.membersPanel) return;
     els.membersPanel.hidden = true;
     if (els.btnMembers) els.btnMembers.setAttribute('aria-expanded', 'false');
+  }
+
+  function closeStickerPanel() {
+    if (!els.stickerPanel) return;
+    els.stickerPanel.hidden = true;
+    if (els.btnStickers) els.btnStickers.setAttribute('aria-expanded', 'false');
   }
 
   function membersWord(n) {
@@ -246,7 +289,7 @@
     }
   }
 
-  function compressAvatarFile(file) {
+  function compressImageFile(file, maxSide, quality) {
     return new Promise(function (resolve, reject) {
       if (!file || !file.type || file.type.indexOf('image/') !== 0) {
         reject(new Error('Выберите изображение'));
@@ -255,17 +298,31 @@
       var img = new Image();
       var obj = URL.createObjectURL(file);
       img.onload = function () {
-        var size = 160;
+        var side = Math.max(1, maxSide || 160);
+        var scale = Math.min(1, side / Math.max(img.width, img.height));
+        var w = Math.max(1, Math.round(img.width * scale));
+        var h = Math.max(1, Math.round(img.height * scale));
+        if (maxSide === 160) {
+          w = side;
+          h = side;
+          var canvasSq = document.createElement('canvas');
+          canvasSq.width = w;
+          canvasSq.height = h;
+          var ctxSq = canvasSq.getContext('2d');
+          var crop = Math.min(img.width, img.height);
+          var sx = (img.width - crop) / 2;
+          var sy = (img.height - crop) / 2;
+          ctxSq.drawImage(img, sx, sy, crop, crop, 0, 0, w, h);
+          URL.revokeObjectURL(obj);
+          resolve(canvasSq.toDataURL('image/jpeg', quality || 0.86));
+          return;
+        }
         var canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        var ctx = canvas.getContext('2d');
-        var side = Math.min(img.width, img.height);
-        var sx = (img.width - side) / 2;
-        var sy = (img.height - side) / 2;
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
         URL.revokeObjectURL(obj);
-        resolve(canvas.toDataURL('image/jpeg', 0.86));
+        resolve(canvas.toDataURL('image/jpeg', quality || 0.82));
       };
       img.onerror = function () {
         URL.revokeObjectURL(obj);
@@ -273,6 +330,14 @@
       };
       img.src = obj;
     });
+  }
+
+  function compressAvatarFile(file) {
+    return compressImageFile(file, 160, 0.86);
+  }
+
+  function compressChatImage(file) {
+    return compressImageFile(file, 1280, 0.82);
   }
 
   function refreshAuthAvatarPreview() {
@@ -521,6 +586,7 @@
     els.btnClearChat.hidden = !(chat.type === 'group' && isDmvas());
     closeMembersPanel();
     closeWallpaperPanel();
+    closeStickerPanel();
     if (els.membersList) els.membersList.innerHTML = '';
     els.messages.innerHTML = '';
     var res = await API.messages(chat.id, { limit: 50 });
@@ -542,9 +608,46 @@
     return null;
   }
 
+  function msgKind(m) {
+    return m.kind || (m.url ? 'image' : ((m.glyph || m.sticker_id) ? 'sticker' : 'text'));
+  }
+
+  function fillBubbleBody(b, m) {
+    var body = b.querySelector('.bubble-body');
+    if (!body) return;
+    body.innerHTML = '';
+    var kind = msgKind(m);
+    if (kind === 'image' && m.url) {
+      var img = document.createElement('img');
+      img.className = 'msg-image';
+      img.src = m.url;
+      img.alt = 'Фото';
+      img.loading = 'lazy';
+      img.addEventListener('click', function () {
+        window.open(m.url, '_blank', 'noopener');
+      });
+      body.appendChild(img);
+    } else if (kind === 'sticker') {
+      var st = document.createElement('div');
+      st.className = 'sticker-glyph';
+      st.textContent = m.glyph || m.text || '⭐';
+      body.appendChild(st);
+    } else {
+      var text = document.createElement('div');
+      text.className = 'text';
+      text.textContent = m.text || '';
+      body.appendChild(text);
+    }
+  }
+
   function buildBubble(m, prevUser, animate) {
+    var kind = msgKind(m);
+    var media = kind === 'image' || kind === 'sticker';
     var b = document.createElement('div');
-    b.className = 'bubble ' + (m.mine ? 'mine' : 'theirs') + (m.pending ? ' pending' : '') + (m.failed ? ' failed' : '');
+    b.className = 'bubble ' + (m.mine ? 'mine' : 'theirs') +
+      (media ? ' media-bubble' : '') +
+      (m.pending ? ' pending' : '') +
+      (m.failed ? ' failed' : '');
     if (animate) b.classList.add('enter');
     b.dataset.key = msgKey(m);
     if (m.id) b.dataset.id = String(m.id);
@@ -552,7 +655,7 @@
     var showWho = !m.mine && state.chat && state.chat.type === 'group' && prevUser !== m.user_id;
     b.innerHTML =
       (showWho ? '<div class="who"></div>' : '') +
-      '<div class="text"></div>' +
+      '<div class="bubble-body"></div>' +
       '<div class="meta"><span class="t"></span></div>';
     if (showWho) {
       b.querySelector('.who').textContent = m.nickname;
@@ -567,19 +670,23 @@
         });
       });
     }
-    b.querySelector('.text').textContent = m.text;
+    fillBubbleBody(b, m);
     b.querySelector('.t').textContent = fmtTime(m.created_at) + (m.pending ? ' …' : '') + (m.failed ? ' !' : '');
     return b;
   }
 
   function patchBubble(el, m) {
-    el.className = 'bubble ' + (m.mine ? 'mine' : 'theirs') + (m.pending ? ' pending' : '') + (m.failed ? ' failed' : '');
+    var kind = msgKind(m);
+    var media = kind === 'image' || kind === 'sticker';
+    el.className = 'bubble ' + (m.mine ? 'mine' : 'theirs') +
+      (media ? ' media-bubble' : '') +
+      (m.pending ? ' pending' : '') +
+      (m.failed ? ' failed' : '');
     el.dataset.key = msgKey(m);
     if (m.id) el.dataset.id = String(m.id);
     if (m.client_msg_id) el.dataset.client = m.client_msg_id;
-    var text = el.querySelector('.text');
+    fillBubbleBody(el, m);
     var t = el.querySelector('.t');
-    if (text) text.textContent = m.text;
     if (t) t.textContent = fmtTime(m.created_at) + (m.pending ? ' …' : '') + (m.failed ? ' !' : '');
   }
 
@@ -695,26 +802,34 @@
     return 'c_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
   }
 
-  async function sendText(text) {
-    if (!state.chat || !text) return;
+  async function sendPayload(payload, optimisticExtra) {
+    if (!state.chat || !state.user) return;
     var clientId = uid();
-    var optimistic = {
+    var optimistic = Object.assign({
       id: null,
       client_msg_id: clientId,
       user_id: state.user.id,
       nickname: state.user.nickname,
       avatar_color: state.user.avatar_color,
       avatar_url: state.user.avatar_url || null,
-      text: text,
+      kind: payload.kind || 'text',
+      text: payload.text || '',
+      url: payload.preview_url || null,
+      glyph: payload.glyph || null,
+      sticker_id: payload.sticker_id || null,
+      pack: payload.pack || null,
       created_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
       mine: true,
       pending: true
-    };
+    }, optimisticExtra || {});
     state.messages.push(optimistic);
     appendIncoming([optimistic], true);
     els.messages.scrollTop = els.messages.scrollHeight;
+    var body = Object.assign({}, payload, { client_msg_id: clientId });
+    delete body.preview_url;
+    delete body.glyph;
     try {
-      var res = await API.send(state.chat.id, { text: text, client_msg_id: clientId });
+      var res = await API.send(state.chat.id, body);
       var idx = state.messages.findIndex(function (m) { return m.client_msg_id === clientId; });
       if (idx >= 0) state.messages[idx] = res.message;
       var el = findBubbleEl(res.message) || findBubbleEl(optimistic);
@@ -728,7 +843,119 @@
         var failedEl = findBubbleEl(state.messages[j]);
         if (failedEl) patchBubble(failedEl, state.messages[j]);
       }
+      if (e && e.message) window.alert(e.message);
     }
+  }
+
+  function sendText(text) {
+    return sendPayload({ kind: 'text', text: text });
+  }
+
+  function sendSticker(item) {
+    return sendPayload({
+      kind: 'sticker',
+      pack: 'premium',
+      sticker_id: item.id,
+      glyph: item.glyph
+    });
+  }
+
+  async function sendImageDataUrl(dataUrl) {
+    await sendPayload(
+      { kind: 'image', image: dataUrl, preview_url: dataUrl },
+      { url: dataUrl }
+    );
+  }
+
+  function renderEmojiGrid() {
+    if (!els.stickerEmoji) return;
+    els.stickerEmoji.innerHTML = '';
+    state.emojiList.forEach(function (emoji) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sticker-item';
+      b.textContent = emoji;
+      b.addEventListener('click', function () {
+        var input = els.composerInput;
+        var start = input.selectionStart || input.value.length;
+        var end = input.selectionEnd || input.value.length;
+        input.value = input.value.slice(0, start) + emoji + input.value.slice(end);
+        input.focus();
+        var pos = start + emoji.length;
+        try { input.setSelectionRange(pos, pos); } catch (e) {}
+      });
+      els.stickerEmoji.appendChild(b);
+    });
+  }
+
+  function renderPremiumGrid() {
+    if (!els.stickerPremiumGrid) return;
+    els.stickerPremiumGrid.innerHTML = '';
+    state.premiumItems.forEach(function (item) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sticker-item';
+      b.textContent = item.glyph;
+      b.title = item.id;
+      b.addEventListener('click', function () {
+        sendSticker(item);
+      });
+      els.stickerPremiumGrid.appendChild(b);
+    });
+  }
+
+  function updatePremiumUi() {
+    if (els.stickerPay) els.stickerPay.hidden = !!state.stickersUnlocked;
+    if (els.stickerPremiumGrid) els.stickerPremiumGrid.hidden = !state.stickersUnlocked;
+    if (els.btnBuyStickers) {
+      els.btnBuyStickers.textContent = 'Купить за ' + state.premiumPrice + ' ₽';
+    }
+    var tab = document.querySelector('.sticker-tab[data-tab="premium"]');
+    if (tab) {
+      tab.textContent = state.stickersUnlocked
+        ? 'Стикеры'
+        : ('Стикеры · ' + state.premiumPrice + ' ₽');
+    }
+    var sub = document.querySelector('.sticker-pay-sub');
+    if (sub) {
+      sub.textContent = 'Крупные стикеры для чата · разово ' + state.premiumPrice + ' ₽';
+    }
+  }
+
+  function setStickerTab(tab) {
+    state.stickerTab = tab === 'premium' ? 'premium' : 'emoji';
+    var tabs = document.querySelectorAll('.sticker-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].classList.toggle('on', tabs[i].getAttribute('data-tab') === state.stickerTab);
+    }
+    if (els.stickerEmoji) els.stickerEmoji.hidden = state.stickerTab !== 'emoji';
+    if (els.stickerPremium) els.stickerPremium.hidden = state.stickerTab !== 'premium';
+  }
+
+  async function ensureStickersCatalog() {
+    if (state.stickersLoaded) {
+      updatePremiumUi();
+      return;
+    }
+    try {
+      var res = await API.stickers();
+      if (res.emojis && res.emojis.length) state.emojiList = res.emojis;
+      var pack = (res.packs && res.packs[0]) || null;
+      if (pack) {
+        if (pack.items && pack.items.length) state.premiumItems = pack.items;
+        if (typeof pack.price_rub === 'number') state.premiumPrice = pack.price_rub;
+        state.stickersUnlocked = !!pack.unlocked;
+      }
+      if (res.unlocked && res.unlocked.indexOf('premium') >= 0) {
+        state.stickersUnlocked = true;
+      }
+      state.stickersLoaded = true;
+    } catch (e) {
+      state.stickersLoaded = true;
+    }
+    renderEmojiGrid();
+    renderPremiumGrid();
+    updatePremiumUi();
   }
 
   async function openDmWith(peer) {
@@ -787,6 +1014,7 @@
 
   els.btnWallpaper.addEventListener('click', function () {
     closeMembersPanel();
+    closeStickerPanel();
     var open = els.wallpaperPanel.hidden;
     els.wallpaperPanel.hidden = !open;
     els.btnWallpaper.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -795,11 +1023,66 @@
   els.btnMembers.addEventListener('click', async function () {
     if (!state.chat || state.chat.type !== 'group') return;
     closeWallpaperPanel();
+    closeStickerPanel();
     var open = els.membersPanel.hidden;
     els.membersPanel.hidden = !open;
     els.btnMembers.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) await loadMembers();
   });
+
+  if (els.btnAttach && els.chatImageFile) {
+    els.btnAttach.addEventListener('click', function () {
+      els.chatImageFile.click();
+    });
+    els.chatImageFile.addEventListener('change', async function () {
+      var file = els.chatImageFile.files && els.chatImageFile.files[0];
+      els.chatImageFile.value = '';
+      if (!file || !state.chat) return;
+      try {
+        var dataUrl = await compressChatImage(file);
+        await sendImageDataUrl(dataUrl);
+      } catch (e) {
+        window.alert(e.message || 'Не удалось отправить фото');
+      }
+    });
+  }
+
+  if (els.btnStickers) {
+    els.btnStickers.addEventListener('click', async function () {
+      closeMembersPanel();
+      closeWallpaperPanel();
+      var open = els.stickerPanel.hidden;
+      els.stickerPanel.hidden = !open;
+      els.btnStickers.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        await ensureStickersCatalog();
+        setStickerTab(state.stickerTab || 'emoji');
+      }
+    });
+  }
+
+  document.querySelectorAll('.sticker-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      setStickerTab(tab.getAttribute('data-tab'));
+    });
+  });
+
+  if (els.btnBuyStickers) {
+    els.btnBuyStickers.addEventListener('click', async function () {
+      if (!window.confirm('Купить премиум-стикеры за ' + state.premiumPrice + ' ₽?')) return;
+      try {
+        var res = await API.buyStickers('premium');
+        state.stickersUnlocked = true;
+        if (typeof res.price_rub === 'number') state.premiumPrice = res.price_rub;
+        updatePremiumUi();
+        window.alert(res.already
+          ? 'Набор уже куплен'
+          : ('Оплата ' + state.premiumPrice + ' ₽ прошла. Стикеры открыты!'));
+      } catch (e) {
+        window.alert(e.message || 'Не удалось купить стикеры');
+      }
+    });
+  }
 
   els.btnClearChat.addEventListener('click', async function () {
     if (!state.chat || state.chat.type !== 'group' || !isDmvas()) return;
@@ -925,5 +1208,9 @@
 
   renderWallpapers();
   applyWallpaper(state.wallpaper);
+  renderEmojiGrid();
+  renderPremiumGrid();
+  updatePremiumUi();
+  setStickerTab('emoji');
   boot();
 })();

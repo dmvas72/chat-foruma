@@ -104,7 +104,29 @@ $v = require __DIR__ . '/version.php';
         <div class="wallpaper-swatches" id="wallpaper-swatches" role="listbox" aria-label="Выбор фона"></div>
       </div>
       <div id="messages" class="messages" data-wallpaper="mist"></div>
+      <div id="sticker-panel" class="sticker-panel" hidden>
+        <div class="sticker-tabs">
+          <button type="button" class="sticker-tab on" data-tab="emoji">Смайлики</button>
+          <button type="button" class="sticker-tab" data-tab="premium">Стикеры · 10 ₽</button>
+        </div>
+        <div id="sticker-emoji" class="sticker-grid" role="listbox" aria-label="Смайлики"></div>
+        <div id="sticker-premium" class="sticker-premium" hidden>
+          <div class="sticker-pay" id="sticker-pay">
+            <div class="sticker-pay-title">Премиум-стикеры</div>
+            <div class="sticker-pay-sub">Крупные стикеры для чата · разово 10 ₽</div>
+            <button type="button" class="btn primary" id="btn-buy-stickers">Купить за 10 ₽</button>
+          </div>
+          <div id="sticker-premium-grid" class="sticker-grid sticker-grid-lg" hidden></div>
+        </div>
+      </div>
       <form id="composer" class="composer">
+        <button type="button" class="icon-btn composer-tool" id="btn-attach" title="Фото" aria-label="Прикрепить фото">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/></svg>
+        </button>
+        <input type="file" id="chat-image-file" accept="image/*" hidden>
+        <button type="button" class="icon-btn composer-tool" id="btn-stickers" title="Смайлики и стикеры" aria-label="Смайлики и стикеры" aria-expanded="false" aria-controls="sticker-panel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 10.2h.01"/><path d="M15.5 10.2h.01"/><path d="M8.8 14.2a4.2 4.2 0 0 0 6.4 0"/></svg>
+        </button>
         <input id="composer-input" type="text" maxlength="2000" placeholder="Сообщение" autocomplete="off">
         <button type="submit" class="send-btn" aria-label="Отправить">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.2 20.8 21.5 12 3.2 3.2l-.3 7.2L14 12 2.9 13.6z"/></svg>

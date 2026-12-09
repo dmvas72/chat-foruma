@@ -163,10 +163,12 @@ final class Chat
         }
         try {
             $dek = self::ensureChatKey($chatId);
-            $text = Crypto::decrypt($row['body_ciphertext'], $row['iv'], $dek);
+            $raw = Crypto::decrypt($row['body_ciphertext'], $row['iv'], $dek);
         } catch (Throwable $e) {
-            $text = '…';
+            $raw = '…';
         }
+        $parsed = self::decodeBody($raw);
+        $text = $parsed['preview'];
         if (mb_strlen($text) > 80) {
             $text = mb_substr($text, 0, 80) . '…';
         }
@@ -177,6 +179,104 @@ final class Chat
             'text' => $text,
             'created_at' => $row['created_at'],
         ];
+    }
+
+    /**
+     * Сообщения: plain text (старые) или JSON {"v":1,"kind":"text|image|sticker",...}.
+     *
+     * @return array{kind:string,text:string,url:?string,sticker_id:?string,pack:?string,glyph:?string,preview:string,raw:string}
+     */
+    public static function decodeBody(string $raw): array
+    {
+        $trim = trim($raw);
+        if ($trim !== '' && ($trim[0] ?? '') === '{') {
+            $data = json_decode($trim, true);
+            if (is_array($data) && ($data['v'] ?? null) === 1 && isset($data['kind'])) {
+                $kind = (string)$data['kind'];
+                if ($kind === 'image' && !empty($data['url'])) {
+                    return [
+                        'kind' => 'image',
+                        'text' => '',
+                        'url' => (string)$data['url'],
+                        'sticker_id' => null,
+                        'pack' => null,
+                        'glyph' => null,
+                        'preview' => '📷 Фото',
+                        'raw' => $raw,
+                    ];
+                }
+                if ($kind === 'sticker' && !empty($data['glyph'])) {
+                    $glyph = (string)$data['glyph'];
+                    return [
+                        'kind' => 'sticker',
+                        'text' => $glyph,
+                        'url' => null,
+                        'sticker_id' => isset($data['id']) ? (string)$data['id'] : null,
+                        'pack' => isset($data['pack']) ? (string)$data['pack'] : null,
+                        'glyph' => $glyph,
+                        'preview' => $glyph,
+                        'raw' => $raw,
+                    ];
+                }
+                if ($kind === 'text' && isset($data['text'])) {
+                    $text = (string)$data['text'];
+                    return [
+                        'kind' => 'text',
+                        'text' => $text,
+                        'url' => null,
+                        'sticker_id' => null,
+                        'pack' => null,
+                        'glyph' => null,
+                        'preview' => $text,
+                        'raw' => $raw,
+                    ];
+                }
+            }
+        }
+        return [
+            'kind' => 'text',
+            'text' => $raw,
+            'url' => null,
+            'sticker_id' => null,
+            'pack' => null,
+            'glyph' => null,
+            'preview' => $raw,
+            'raw' => $raw,
+        ];
+    }
+
+    /** @return string public media URL */
+    public static function saveChatImage(int $userId, string $dataUrl): string
+    {
+        Auth::rateLimit('media:' . $userId, 30, 600);
+
+        if (!preg_match('#^data:image/(jpeg|jpg|png|webp);base64,#i', $dataUrl, $m)) {
+            Response::error('Нужен JPEG, PNG или WebP');
+        }
+        $raw = base64_decode(substr($dataUrl, strpos($dataUrl, ',') + 1), true);
+        if ($raw === false || strlen($raw) < 32) {
+            Response::error('Битое изображение');
+        }
+        if (strlen($raw) > 900000) {
+            Response::error('Файл слишком большой (макс. ~700 КБ)');
+        }
+
+        $dir = dirname(__DIR__) . '/storage/media';
+        if (!is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+
+        $ext = strtolower($m[1]) === 'jpg' ? 'jpeg' : strtolower($m[1]);
+        if ($ext === 'jpeg') {
+            $ext = 'jpg';
+        }
+        $name = 'm' . $userId . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+        $path = $dir . '/' . $name;
+        if (file_put_contents($path, $raw) === false) {
+            Response::error('Не удалось сохранить фото', 500);
+        }
+
+        return 'media.php?f=' . rawurlencode($name);
     }
 
     public static function dmPeer(int $chatId, int $userId): ?array
@@ -318,30 +418,11 @@ final class Chat
         $out = [];
         foreach ($rows as $row) {
             try {
-                $text = Crypto::decrypt($row['body_ciphertext'], $row['iv'], $dek);
+                $raw = Crypto::decrypt($row['body_ciphertext'], $row['iv'], $dek);
             } catch (Throwable $e) {
-                $text = '…';
+                $raw = '…';
             }
-            $pub = Auth::publicUser([
-                'id' => (int)$row['user_id'],
-                'nickname' => $row['nickname'],
-                'avatar_color' => $row['avatar_color'],
-                'avatar_url' => $row['avatar_url'] ?? null,
-                'last_seen_at' => $row['last_seen_at'] ?? null,
-            ]);
-            $out[] = [
-                'id' => (int)$row['id'],
-                'chat_id' => $chatId,
-                'user_id' => (int)$row['user_id'],
-                'nickname' => $pub['nickname'],
-                'avatar_color' => $pub['avatar_color'],
-                'avatar_url' => $pub['avatar_url'],
-                'online' => $pub['online'],
-                'text' => $text,
-                'client_msg_id' => $row['client_msg_id'],
-                'created_at' => $row['created_at'],
-                'mine' => (int)$row['user_id'] === $userId,
-            ];
+            $out[] = self::messagePayload($row, $chatId, (int)$row['user_id'] === $userId, $raw);
         }
 
         if ($out) {
@@ -354,26 +435,73 @@ final class Chat
         return $out;
     }
 
-    public static function send(int $chatId, int $userId, string $text, ?string $clientMsgId): array
+    /**
+     * @param array{text?:string,kind?:string,image?:string,sticker_id?:string,pack?:string,client_msg_id?:?string} $input
+     */
+    public static function send(int $chatId, int $userId, array $input): array
     {
         self::assertMember($chatId, $userId);
         Auth::touchPresence($userId);
         self::postCooldown($userId);
 
-        $text = trim($text);
-        if ($text === '') {
-            Response::error('Пустое сообщение');
-        }
-        if (mb_strlen($text) > 2000) {
-            Response::error('Слишком длинное сообщение (макс. 2000)');
+        $kind = (string)($input['kind'] ?? 'text');
+        if (!in_array($kind, ['text', 'image', 'sticker'], true)) {
+            Response::error('Неизвестный тип сообщения');
         }
 
-        $clientMsgId = $clientMsgId !== null ? trim($clientMsgId) : null;
+        $clientMsgId = isset($input['client_msg_id']) ? trim((string)$input['client_msg_id']) : null;
         if ($clientMsgId === '') {
             $clientMsgId = null;
         }
         if ($clientMsgId !== null && strlen($clientMsgId) > 64) {
             Response::error('Некорректный client_msg_id');
+        }
+
+        $store = '';
+        if ($kind === 'text') {
+            $text = trim((string)($input['text'] ?? ''));
+            if ($text === '') {
+                Response::error('Пустое сообщение');
+            }
+            if (mb_strlen($text) > 2000) {
+                Response::error('Слишком длинное сообщение (макс. 2000)');
+            }
+            $store = $text;
+        } elseif ($kind === 'image') {
+            $url = self::saveChatImage($userId, (string)($input['image'] ?? ''));
+            $store = json_encode(
+                ['v' => 1, 'kind' => 'image', 'url' => $url],
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+            );
+            if ($store === false) {
+                Response::error('Не удалось сформировать сообщение', 500);
+            }
+        } else {
+            $pack = (string)($input['pack'] ?? Stickers::PREMIUM_PACK);
+            $stickerId = (string)($input['sticker_id'] ?? '');
+            if ($pack !== Stickers::PREMIUM_PACK) {
+                Response::error('Неизвестный набор стикеров');
+            }
+            if (!Stickers::hasPack($userId, $pack)) {
+                Response::error('Сначала купите набор стикеров за ' . Stickers::PREMIUM_PRICE . ' ₽', 402);
+            }
+            $item = Stickers::findPremiumItem($stickerId);
+            if (!$item) {
+                Response::error('Стикер не найден');
+            }
+            $store = json_encode(
+                [
+                    'v' => 1,
+                    'kind' => 'sticker',
+                    'pack' => $pack,
+                    'id' => $item['id'],
+                    'glyph' => $item['glyph'],
+                ],
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+            );
+            if ($store === false) {
+                Response::error('Не удалось сформировать сообщение', 500);
+            }
         }
 
         $pdo = Db::pdo();
@@ -388,19 +516,23 @@ final class Chat
             $existing = $ex->fetch();
             if ($existing) {
                 $dek = self::ensureChatKey($chatId);
-                return self::messagePayload($existing, $chatId, true, Crypto::decrypt($existing['body_ciphertext'], $existing['iv'], $dek));
+                return self::messagePayload(
+                    $existing,
+                    $chatId,
+                    true,
+                    Crypto::decrypt($existing['body_ciphertext'], $existing['iv'], $dek)
+                );
             }
         }
 
         $dek = self::ensureChatKey($chatId);
-        $enc = Crypto::encrypt($text, $dek);
+        $enc = Crypto::encrypt($store, $dek);
         $st = $pdo->prepare(
             'INSERT INTO messages (chat_id, user_id, body_ciphertext, iv, client_msg_id) VALUES (?, ?, ?, ?, ?)'
         );
         try {
             $st->execute([$chatId, $userId, $enc['ciphertext'], $enc['iv'], $clientMsgId]);
         } catch (Throwable $e) {
-            // гонка дубликата client_msg_id — вернуть уже сохранённое
             if ($clientMsgId) {
                 $ex = $pdo->prepare(
                     'SELECT m.id, m.user_id, m.body_ciphertext, m.iv, m.client_msg_id, m.created_at,
@@ -435,25 +567,24 @@ final class Chat
         $ts = $pdo->prepare('SELECT created_at FROM messages WHERE id = ?');
         $ts->execute([$id]);
         $createdAt = $ts->fetchColumn();
-        $pub = Auth::publicUser($user);
 
-        return [
+        $row = [
             'id' => $id,
-            'chat_id' => $chatId,
             'user_id' => $userId,
-            'nickname' => $pub['nickname'],
-            'avatar_color' => $pub['avatar_color'],
-            'avatar_url' => $pub['avatar_url'],
-            'online' => true,
-            'text' => $text,
             'client_msg_id' => $clientMsgId,
             'created_at' => $createdAt ?: date('Y-m-d H:i:s'),
-            'mine' => true,
+            'nickname' => $user['nickname'],
+            'avatar_color' => $user['avatar_color'],
+            'avatar_url' => $user['avatar_url'] ?? null,
+            'last_seen_at' => $user['last_seen_at'] ?? null,
         ];
+        $payload = self::messagePayload($row, $chatId, true, $store);
+        $payload['online'] = true;
+        return $payload;
     }
 
     /** @param array<string,mixed> $row */
-    private static function messagePayload(array $row, int $chatId, bool $mine, string $text): array
+    private static function messagePayload(array $row, int $chatId, bool $mine, string $rawBody): array
     {
         $pub = Auth::publicUser([
             'id' => (int)$row['user_id'],
@@ -462,6 +593,7 @@ final class Chat
             'avatar_url' => $row['avatar_url'] ?? null,
             'last_seen_at' => $row['last_seen_at'] ?? null,
         ]);
+        $parsed = self::decodeBody($rawBody);
         return [
             'id' => (int)$row['id'],
             'chat_id' => $chatId,
@@ -470,7 +602,12 @@ final class Chat
             'avatar_color' => $pub['avatar_color'],
             'avatar_url' => $pub['avatar_url'],
             'online' => $pub['online'],
-            'text' => $text,
+            'kind' => $parsed['kind'],
+            'text' => $parsed['text'],
+            'url' => $parsed['url'],
+            'sticker_id' => $parsed['sticker_id'],
+            'pack' => $parsed['pack'],
+            'glyph' => $parsed['glyph'],
             'client_msg_id' => $row['client_msg_id'],
             'created_at' => $row['created_at'],
             'mine' => $mine,

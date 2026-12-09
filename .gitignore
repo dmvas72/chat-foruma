@@ -4,4 +4,6 @@ storage/cache/*
 !storage/cache/.gitkeep
 storage/avatars/*
 !storage/avatars/.gitkeep
+storage/media/*
+!storage/media/.gitkeep
 .idea/

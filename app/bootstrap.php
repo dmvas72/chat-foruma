@@ -10,6 +10,7 @@ require_once $root . '/app/Migrator.php';
 require_once $root . '/app/Crypto.php';
 require_once $root . '/app/Response.php';
 require_once $root . '/app/Auth.php';
+require_once $root . '/app/Stickers.php';
 require_once $root . '/app/Chat.php';
 
 Env::load($root . '/.env');

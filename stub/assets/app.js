@@ -6,7 +6,24 @@
   var COLOR_KEY = 'forum_proto_color';
   var PIN_KEY = 'forum_proto_pin';
   var AVATAR_KEY = 'forum_proto_avatar';
+  var STICKER_KEY = 'forum_proto_stickers';
   var WP_KEY = 'forum_proto_wallpaper';
+  var EMOJIS = [
+    '😀', '😁', '😂', '🤣', '😊', '😍', '🥰', '😎',
+    '🤔', '😴', '😭', '😤', '👍', '👎', '👏', '🙏',
+    '🔥', '✨', '🎉', '❤️', '💯', '🚀', '⚡', '🌟'
+  ];
+  var PREMIUM = [
+    { id: 'rocket', glyph: '🚀' },
+    { id: 'fire', glyph: '🔥' },
+    { id: 'gem', glyph: '💎' },
+    { id: 'crown', glyph: '👑' },
+    { id: 'trophy', glyph: '🏆' },
+    { id: 'star', glyph: '🌟' },
+    { id: 'boom', glyph: '💥' },
+    { id: 'unicorn', glyph: '🦄' }
+  ];
+  var PREMIUM_PRICE = 10;
   var WALLPAPERS = [
     { id: 'mist', label: 'Туман' },
     { id: 'dusk', label: 'Закат' },
@@ -31,7 +48,9 @@
     selectedColor: localStorage.getItem(COLOR_KEY) || COLORS[1],
     pendingAvatar: localStorage.getItem(AVATAR_KEY) || null,
     wallpaper: localStorage.getItem(WP_KEY) || 'mist',
-    lastPeer: null
+    lastPeer: null,
+    stickersUnlocked: localStorage.getItem(STICKER_KEY) === '1',
+    stickerTab: 'emoji'
   };
 
   var els = {
@@ -69,6 +88,15 @@
     chatSub: document.getElementById('chat-sub'),
     chatAvatar: document.getElementById('chat-avatar'),
     messages: document.getElementById('messages'),
+    stickerPanel: document.getElementById('sticker-panel'),
+    stickerEmoji: document.getElementById('sticker-emoji'),
+    stickerPremium: document.getElementById('sticker-premium'),
+    stickerPay: document.getElementById('sticker-pay'),
+    stickerPremiumGrid: document.getElementById('sticker-premium-grid'),
+    btnBuyStickers: document.getElementById('btn-buy-stickers'),
+    btnAttach: document.getElementById('btn-attach'),
+    chatImageFile: document.getElementById('chat-image-file'),
+    btnStickers: document.getElementById('btn-stickers'),
     composer: document.getElementById('composer'),
     composerInput: document.getElementById('composer-input'),
     btnDm: document.getElementById('btn-dm-from-chat')
@@ -85,6 +113,7 @@
     if (view !== 'chat') {
       closeWallpaperPanel();
       closeMembersPanel();
+      closeStickerPanel();
     }
   }
 
@@ -98,6 +127,12 @@
     if (!els.membersPanel) return;
     els.membersPanel.hidden = true;
     if (els.btnMembers) els.btnMembers.setAttribute('aria-expanded', 'false');
+  }
+
+  function closeStickerPanel() {
+    if (!els.stickerPanel) return;
+    els.stickerPanel.hidden = true;
+    if (els.btnStickers) els.btnStickers.setAttribute('aria-expanded', 'false');
   }
 
   function membersWord(n) {
@@ -441,6 +476,7 @@
     els.btnClearChat.hidden = !(chat.type === 'group' && isDmvas());
     closeMembersPanel();
     closeWallpaperPanel();
+    closeStickerPanel();
     if (els.membersList) els.membersList.innerHTML = '';
     state.messages = (chat.type === 'group' ? seedGroup() : seedDm(chat.peer || FAKE_USERS[1])).map(function (m) {
       return Object.assign({ created_at: timeNow() }, m);
@@ -449,6 +485,17 @@
     renderMessages(false);
     if (chat.type === 'group') loadMembers();
     els.composerInput.focus();
+  }
+
+  function pushLocalMessage(extra) {
+    state.messages.push(Object.assign({
+      mine: true,
+      nickname: state.user.nickname,
+      avatar_color: state.user.avatar_color,
+      user_id: 'me',
+      created_at: timeNow()
+    }, extra));
+    renderMessages(true);
   }
 
   function renderMessages(animateLast) {
@@ -461,13 +508,15 @@
 
     var prevUser = null;
     state.messages.forEach(function (m, idx) {
+      var kind = m.kind || (m.url ? 'image' : (m.glyph ? 'sticker' : 'text'));
+      var media = kind === 'image' || kind === 'sticker';
       var b = document.createElement('div');
-      b.className = 'bubble ' + (m.mine ? 'mine' : 'theirs');
+      b.className = 'bubble ' + (m.mine ? 'mine' : 'theirs') + (media ? ' media-bubble' : '');
       if (animateLast && idx === state.messages.length - 1) b.classList.add('enter');
       var showWho = !m.mine && state.chat && state.chat.type === 'group' && prevUser !== m.user_id;
       b.innerHTML =
         (showWho ? '<div class="who"></div>' : '') +
-        '<div class="text"></div>' +
+        '<div class="bubble-body"></div>' +
         '<div class="meta"><span class="t"></span></div>';
       if (showWho) {
         var who = b.querySelector('.who');
@@ -486,13 +535,82 @@
           toast('В рабочей версии откроется настоящий личный чат.');
         });
       }
-      b.querySelector('.text').textContent = m.text;
+      var body = b.querySelector('.bubble-body');
+      if (kind === 'image' && m.url) {
+        var img = document.createElement('img');
+        img.className = 'msg-image';
+        img.src = m.url;
+        img.alt = 'Фото';
+        body.appendChild(img);
+      } else if (kind === 'sticker') {
+        var st = document.createElement('div');
+        st.className = 'sticker-glyph';
+        st.textContent = m.glyph || m.text || '⭐';
+        body.appendChild(st);
+      } else {
+        var text = document.createElement('div');
+        text.className = 'text';
+        text.textContent = m.text || '';
+        body.appendChild(text);
+      }
       b.querySelector('.t').textContent = m.created_at || timeNow();
       if (!m.mine) state.lastPeer = { id: m.user_id, nickname: m.nickname, avatar_color: m.avatar_color };
       prevUser = m.user_id;
       box.appendChild(b);
     });
     box.scrollTop = box.scrollHeight;
+  }
+
+  function renderEmojiGrid() {
+    if (!els.stickerEmoji) return;
+    els.stickerEmoji.innerHTML = '';
+    EMOJIS.forEach(function (emoji) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sticker-item';
+      b.textContent = emoji;
+      b.addEventListener('click', function () {
+        var input = els.composerInput;
+        input.value += emoji;
+        input.focus();
+      });
+      els.stickerEmoji.appendChild(b);
+    });
+  }
+
+  function renderPremiumGrid() {
+    if (!els.stickerPremiumGrid) return;
+    els.stickerPremiumGrid.innerHTML = '';
+    PREMIUM.forEach(function (item) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'sticker-item';
+      b.textContent = item.glyph;
+      b.addEventListener('click', function () {
+        pushLocalMessage({ kind: 'sticker', glyph: item.glyph, text: item.glyph });
+        toast('Стикер отправлен (прототип).');
+      });
+      els.stickerPremiumGrid.appendChild(b);
+    });
+  }
+
+  function updatePremiumUi() {
+    if (els.stickerPay) els.stickerPay.hidden = !!state.stickersUnlocked;
+    if (els.stickerPremiumGrid) els.stickerPremiumGrid.hidden = !state.stickersUnlocked;
+    var tab = document.querySelector('.sticker-tab[data-tab="premium"]');
+    if (tab) {
+      tab.textContent = state.stickersUnlocked ? 'Стикеры' : ('Стикеры · ' + PREMIUM_PRICE + ' ₽');
+    }
+  }
+
+  function setStickerTab(tab) {
+    state.stickerTab = tab === 'premium' ? 'premium' : 'emoji';
+    var tabs = document.querySelectorAll('.sticker-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      tabs[i].classList.toggle('on', tabs[i].getAttribute('data-tab') === state.stickerTab);
+    }
+    if (els.stickerEmoji) els.stickerEmoji.hidden = state.stickerTab !== 'emoji';
+    if (els.stickerPremium) els.stickerPremium.hidden = state.stickerTab !== 'premium';
   }
 
   function validateAuth() {
@@ -547,6 +665,7 @@
 
   els.btnWallpaper.addEventListener('click', function () {
     closeMembersPanel();
+    closeStickerPanel();
     var open = els.wallpaperPanel.hidden;
     els.wallpaperPanel.hidden = !open;
     els.btnWallpaper.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -555,11 +674,57 @@
   els.btnMembers.addEventListener('click', function () {
     if (!state.chat || state.chat.type !== 'group') return;
     closeWallpaperPanel();
+    closeStickerPanel();
     var open = els.membersPanel.hidden;
     els.membersPanel.hidden = !open;
     els.btnMembers.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) loadMembers();
   });
+
+  if (els.btnAttach && els.chatImageFile) {
+    els.btnAttach.addEventListener('click', function () {
+      els.chatImageFile.click();
+    });
+    els.chatImageFile.addEventListener('change', async function () {
+      var file = els.chatImageFile.files && els.chatImageFile.files[0];
+      els.chatImageFile.value = '';
+      if (!file || !state.chat) return;
+      try {
+        var dataUrl = await compressAvatarFile(file);
+        pushLocalMessage({ kind: 'image', url: dataUrl, text: '📷 Фото' });
+        toast('Фото осталось только на этом телефоне.');
+      } catch (e) {
+        window.alert(e.message || 'Не удалось отправить фото');
+      }
+    });
+  }
+
+  if (els.btnStickers) {
+    els.btnStickers.addEventListener('click', function () {
+      closeMembersPanel();
+      closeWallpaperPanel();
+      var open = els.stickerPanel.hidden;
+      els.stickerPanel.hidden = !open;
+      els.btnStickers.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) setStickerTab(state.stickerTab || 'emoji');
+    });
+  }
+
+  document.querySelectorAll('.sticker-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      setStickerTab(tab.getAttribute('data-tab'));
+    });
+  });
+
+  if (els.btnBuyStickers) {
+    els.btnBuyStickers.addEventListener('click', function () {
+      if (!window.confirm('Купить премиум-стикеры за ' + PREMIUM_PRICE + ' ₽?')) return;
+      state.stickersUnlocked = true;
+      localStorage.setItem(STICKER_KEY, '1');
+      updatePremiumUi();
+      toast('Оплата ' + PREMIUM_PRICE + ' ₽ прошла. Стикеры открыты!');
+    });
+  }
 
   els.btnClearChat.addEventListener('click', function () {
     if (!state.chat || state.chat.type !== 'group' || !isDmvas()) return;
@@ -664,16 +829,8 @@
     e.preventDefault();
     var text = (els.composerInput.value || '').trim();
     if (!text || !state.user) return;
-    state.messages.push({
-      mine: true,
-      nickname: state.user.nickname,
-      avatar_color: state.user.avatar_color,
-      user_id: 'me',
-      text: text,
-      created_at: timeNow()
-    });
+    pushLocalMessage({ kind: 'text', text: text });
     els.composerInput.value = '';
-    renderMessages(true);
     sentCount += 1;
     if (sentCount === 1) {
       toast('Сообщение осталось только на этом телефоне — сервера ещё нет.');
@@ -685,6 +842,10 @@
   renderColors();
   renderWallpapers();
   applyWallpaper(state.wallpaper);
+  renderEmojiGrid();
+  renderPremiumGrid();
+  updatePremiumUi();
+  setStickerTab('emoji');
   var saved = localStorage.getItem(NICK_KEY);
   if (saved) els.authNick.value = saved;
   show('auth');
