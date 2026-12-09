@@ -336,6 +336,57 @@ body {
   flex-shrink: 0;
 }
 
+/* Members */
+.members-panel {
+  flex-shrink: 0;
+  padding: 10px 12px 12px;
+  background: rgba(255, 255, 255, .92);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(10px);
+  min-width: 0;
+  max-height: 42vh;
+  display: flex;
+  flex-direction: column;
+}
+.members-list {
+  display: grid;
+  gap: 6px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  font-weight: 700;
+  min-width: 0;
+  text-align: left;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+}
+.member-row:disabled { cursor: default; }
+.member-row:not(:disabled):active { background: #f3f0ff; }
+.member-row .member-meta { flex: 1; min-width: 0; }
+.member-row .member-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.member-row .member-tag {
+  color: var(--dim);
+  font-size: .75rem;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
 /* Wallpaper picker */
 .wallpaper-panel {
   flex-shrink: 0;

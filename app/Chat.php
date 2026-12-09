@@ -463,6 +463,28 @@ final class Chat
         return array_map([Auth::class, 'publicUser'], $st->fetchAll());
     }
 
+    /** @return list<array{id:int,nickname:string,avatar_color:string,me:bool}> */
+    public static function members(int $chatId, int $userId): array
+    {
+        self::assertMember($chatId, $userId);
+        $st = Db::pdo()->prepare(
+            'SELECT u.id, u.nickname, u.avatar_color
+             FROM chat_members cm
+             JOIN users u ON u.id = cm.user_id
+             WHERE cm.chat_id = ?
+             ORDER BY (u.id = ?) DESC, u.nickname ASC
+             LIMIT 200'
+        );
+        $st->execute([$chatId, $userId]);
+        $out = [];
+        foreach ($st->fetchAll() as $row) {
+            $pub = Auth::publicUser($row);
+            $pub['me'] = (int)$row['id'] === $userId;
+            $out[] = $pub;
+        }
+        return $out;
+    }
+
     /** Максимальный id сообщения в чате (0 если пусто). Нужен клиенту, чтобы увидеть очистку. */
     public static function headId(int $chatId): int
     {

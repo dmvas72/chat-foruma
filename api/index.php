@@ -70,6 +70,14 @@ try {
         ]);
     }
 
+    // GET /api/chats/{id}/members
+    if ($method === 'GET' && ($parts[0] ?? '') === 'chats' && isset($parts[1]) && ($parts[2] ?? '') === 'members') {
+        $u = Auth::requireUser();
+        $chatId = (int)$parts[1];
+        $members = Chat::members($chatId, (int)$u['id']);
+        Response::json(['ok' => true, 'members' => $members, 'count' => count($members)]);
+    }
+
     // POST /api/chats/{id}/clear — только общий чат, только nick dmvas
     if ($method === 'POST' && ($parts[0] ?? '') === 'chats' && isset($parts[1]) && ($parts[2] ?? '') === 'clear') {
         $u = Auth::requireUser();

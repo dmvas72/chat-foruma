@@ -50,6 +50,9 @@
     clearChat: function (chatId) {
       return request('POST', 'chats/' + chatId + '/clear', {});
     },
+    members: function (chatId) {
+      return request('GET', 'chats/' + chatId + '/members');
+    },
     users: function (q) {
       return request('GET', 'users?q=' + encodeURIComponent(q || ''));
     }

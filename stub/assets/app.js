@@ -51,6 +51,9 @@
     btnLogout: document.getElementById('btn-logout'),
     btnBack: document.getElementById('btn-back'),
     btnClearChat: document.getElementById('btn-clear-chat'),
+    btnMembers: document.getElementById('btn-members'),
+    membersPanel: document.getElementById('members-panel'),
+    membersList: document.getElementById('members-list'),
     btnWallpaper: document.getElementById('btn-wallpaper'),
     wallpaperPanel: document.getElementById('wallpaper-panel'),
     wallpaperSwatches: document.getElementById('wallpaper-swatches'),
@@ -71,13 +74,91 @@
     els.auth.hidden = view !== 'auth';
     els.list.hidden = view !== 'list';
     els.chat.hidden = view !== 'chat';
-    if (view !== 'chat') closeWallpaperPanel();
+    if (view !== 'chat') {
+      closeWallpaperPanel();
+      closeMembersPanel();
+    }
   }
 
   function closeWallpaperPanel() {
     if (!els.wallpaperPanel) return;
     els.wallpaperPanel.hidden = true;
     if (els.btnWallpaper) els.btnWallpaper.setAttribute('aria-expanded', 'false');
+  }
+
+  function closeMembersPanel() {
+    if (!els.membersPanel) return;
+    els.membersPanel.hidden = true;
+    if (els.btnMembers) els.btnMembers.setAttribute('aria-expanded', 'false');
+  }
+
+  function membersWord(n) {
+    var k = n % 100;
+    var m = n % 10;
+    if (k > 10 && k < 20) return n + ' участников';
+    if (m === 1) return n + ' участник';
+    if (m >= 2 && m <= 4) return n + ' участника';
+    return n + ' участников';
+  }
+
+  function stubMembers() {
+    var list = [{
+      id: 'me',
+      nickname: state.user.nickname,
+      avatar_color: state.user.avatar_color,
+      me: true
+    }];
+    FAKE_USERS.forEach(function (u) {
+      list.push({
+        id: u.id,
+        nickname: u.nickname,
+        avatar_color: u.avatar_color,
+        me: false,
+        role: u.role
+      });
+    });
+    return list;
+  }
+
+  function renderMembers(list) {
+    if (!els.membersList) return;
+    els.membersList.innerHTML = '';
+    (list || []).forEach(function (u) {
+      var row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'member-row';
+      if (u.me) row.disabled = true;
+      row.innerHTML =
+        '<div class="avatar" style="background:' + u.avatar_color + '">' + escapeHtml(initial(u.nickname)) + '</div>' +
+        '<div class="member-meta">' +
+          '<div class="member-name"></div>' +
+          '<div class="member-tag"></div>' +
+        '</div>';
+      row.querySelector('.member-name').textContent = u.nickname;
+      row.querySelector('.member-tag').textContent = u.me ? 'это вы' : ((u.role || 'участник') + ' · написать');
+      if (!u.me) {
+        row.addEventListener('click', function () {
+          closeMembersPanel();
+          openChat({
+            id: 'dm_' + u.id,
+            type: 'dm',
+            title: u.nickname,
+            color: u.avatar_color,
+            nick: initial(u.nickname),
+            peer: { id: u.id, nickname: u.nickname, avatar_color: u.avatar_color }
+          });
+          toast('В рабочей версии откроется настоящий личный чат.');
+        });
+      }
+      els.membersList.appendChild(row);
+    });
+  }
+
+  function loadMembers() {
+    if (!state.chat || state.chat.type !== 'group') return;
+    var list = stubMembers();
+    renderMembers(list);
+    els.chatSub.textContent = membersWord(list.length) + ' · прототип';
   }
 
   function applyWallpaper(id) {
@@ -247,12 +328,17 @@
     els.chatAvatar.style.background = chat.color;
     els.chatAvatar.textContent = initial(chat.nick);
     els.btnDm.hidden = chat.type !== 'group';
+    els.btnMembers.hidden = chat.type !== 'group';
     els.btnClearChat.hidden = !(chat.type === 'group' && isDmvas());
+    closeMembersPanel();
+    closeWallpaperPanel();
+    if (els.membersList) els.membersList.innerHTML = '';
     state.messages = (chat.type === 'group' ? seedGroup() : seedDm(chat.peer || FAKE_USERS[1])).map(function (m) {
       return Object.assign({ created_at: timeNow() }, m);
     });
     sentCount = 0;
     renderMessages(false);
+    if (chat.type === 'group') loadMembers();
     els.composerInput.focus();
   }
 
@@ -349,9 +435,19 @@
   });
 
   els.btnWallpaper.addEventListener('click', function () {
+    closeMembersPanel();
     var open = els.wallpaperPanel.hidden;
     els.wallpaperPanel.hidden = !open;
     els.btnWallpaper.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  els.btnMembers.addEventListener('click', function () {
+    if (!state.chat || state.chat.type !== 'group') return;
+    closeWallpaperPanel();
+    var open = els.membersPanel.hidden;
+    els.membersPanel.hidden = !open;
+    els.btnMembers.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) loadMembers();
   });
 
   els.btnClearChat.addEventListener('click', function () {
